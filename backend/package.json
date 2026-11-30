@@ -1,6 +1,9 @@
 {
   "name": "bloodconnect-backend",
   "version": "1.0.0",
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "description": "BloodConnect REST API backend with Turso/libSQL, Express, node-cron, and Nodemailer (Zero-Login Edition)",
   "main": "src/server.js",
   "scripts": {

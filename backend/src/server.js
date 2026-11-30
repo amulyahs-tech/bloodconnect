@@ -14,8 +14,8 @@ async function bootstrap() {
   startReminderScheduler(db);
 
   const app = createApp(() => db);
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`BloodConnect API listening on http://localhost:${PORT} (Zero-Login Mode)`);
+  app.listen(PORT, () => {
+    console.log(`BloodConnect API listening on port ${PORT} (Zero-Login Mode)`);
   });
 }
 

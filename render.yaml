@@ -3,8 +3,8 @@ services:
     name: bloodconnect
     runtime: node
     plan: free
-    buildCommand: cd admin-dashboard && npm install && npm run build && cd ../backend && npm install
-    startCommand: cd backend && node src/server.js
+    buildCommand: npm --prefix admin-dashboard install --include=dev && npm --prefix admin-dashboard run build && npm --prefix backend install --omit=dev
+    startCommand: npm --prefix backend start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
@@ -12,12 +12,10 @@ services:
       - key: CORS_ORIGINS
         value: "*"
       - key: TURSO_DATABASE_URL
-        sync: false
+        value: "file:./data/bloodconnect.db"
       - key: TURSO_AUTH_TOKEN
-        sync: false
-      - key: SMTP_HOST
-        sync: false
-      - key: SMTP_USER
-        sync: false
-      - key: SMTP_PASS
-        sync: false
+        value: ""
+      - key: STALE_HOURS_THRESHOLD
+        value: "48"
+      - key: ENABLE_CRON
+        value: "true"
