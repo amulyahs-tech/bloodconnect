@@ -4,12 +4,12 @@ import { COLORS } from '../constants/theme';
 export function getStockBadge(units) {
   const count = Number(units) || 0;
   if (count <= 0) {
-    return { label: 'Out of Stock', color: COLORS.danger, bg: COLORS.dangerBg };
+    return { label: '0 Units', color: COLORS.textMuted, bg: COLORS.surfaceMuted };
   }
   if (count <= 4) {
-    return { label: 'Low Stock', color: COLORS.warning, bg: COLORS.warningBg };
+    return { label: 'Limited', color: COLORS.primary, bg: COLORS.primarySoft };
   }
-  return { label: 'Available', color: COLORS.success, bg: COLORS.successBg };
+  return { label: 'In Stock', color: COLORS.text, bg: COLORS.surfaceMuted };
 }
 
 export function getFreshnessInfo(isoTimestamp) {
