@@ -1,0 +1,76 @@
+bank_id,bank_name,contact_number,email,address,city,state,country
+1,K. R. Hospital Blood Bank,0821-2526230,krhospital.mysuru@example.com,"Dhanavantri Road, Devaraja Mohalla",Mysuru,Karnataka,India
+2,J. S. S. Hospital Blood Bank,0821-2335555,jsshospital.mysuru@example.com,"Ramanuja Road, Vani Vilas Mohalla",Mysuru,Karnataka,India
+3,B. G. S. Apollo Hospital Blood Bank,0821-2566666,bgsapollo.mysuru@example.com,"New Kantharaj Urs Road, Kuvempunagar",Mysuru,Karnataka,India
+4,Lions Blood Centre Jeevadhara,0821-2444936,jeevadhara.mysuru@example.com,"New Sayyaji Rao Road, Mandi Mohalla",Mysuru,Karnataka,India
+5,Kamakshi Hospital Blood Bank,0821-2545981,kamakshi.mysuru@example.com,"Bogadi 2nd Stage, Kuvempunagar",Mysuru,Karnataka,India
+6,St. Joseph's Hospital Blood Bank,0821-4003900,stjosephs.mysuru@example.com,"Bangalore-Mysore Road, Bannimantap",Mysuru,Karnataka,India
+7,Cauvery Hospital Blood Bank,0821-2472424,cauvery.mysuru@example.com,Siddhartha Layout,Mysuru,Karnataka,India
+8,Narayana Hrudayalaya Blood Bank,0821-7122222,narayana.mysuru@example.com,"Ring Road, Devanur, Hale Kesare",Mysuru,Karnataka,India
+9,Basappa Memorial Hospital Blood Bank,0821-2511671,basappamemorial.mysuru@example.com,"Hunsur Road, Jayalakshmipuram",Mysuru,Karnataka,India
+10,Vikram Hospital & Heart Centre Blood Bank,0821-2412121,vikramhospital.mysuru@example.com,"Vivekananda Road, Yadavagiri",Mysuru,Karnataka,India
+11,Indian Red Cross Society Blood Bank,080-22268435,ircs.bengaluru@example.com,"Race Course Road, Vasanth Nagar",Bengaluru,Karnataka,India
+12,Lions Blood Bank Bengaluru,080-22266807,lionsbb.bengaluru@example.com,"Vasanth Nagar, Millers Road",Bengaluru,Karnataka,India
+13,Rashtrothana Blood Centre,080-26612730,rashtrothana.bengaluru@example.com,"Kempegowda Nagar, Chamarajpet",Bengaluru,Karnataka,India
+14,Manipal Hospital Transfusion Services,080-25024357,manipal.bengaluru@example.com,Old Airport Road,Bengaluru,Karnataka,India
+15,NIMHANS Blood Bank,080-26995000,nimhans.bengaluru@example.com,"Hosur Road, Lakkasandra",Bengaluru,Karnataka,India
+16,St. John's Medical College Blood Bank,080-22065045,stjohns.bengaluru@example.com,"Sarjapur Road, Koramangala",Bengaluru,Karnataka,India
+17,Victoria Hospital Blood Bank,080-26701150,victoria.bengaluru@example.com,"K. R. Market, Chamarajpet",Bengaluru,Karnataka,India
+18,Rotary-TTK Blood Bank,080-25293486,rotaryttk.bengaluru@example.com,New Thippasandra,Bengaluru,Karnataka,India
+19,Fortis Hospital Blood Bank,080-66214055,fortis.bengaluru@example.com,Bannerghatta Road,Bengaluru,Karnataka,India
+20,M. S. Ramaiah Medical Hospital Blood Bank,080-23606545,msramaiah.bengaluru@example.com,"New BEL Road, Mathikere",Bengaluru,Karnataka,India
+21,District Hospital Blood Bank Mandya,08232-222086,districthosp.mandya@example.com,"MIMS Campus, Kyathangere",Mandya,Karnataka,India
+22,A. J. Hospital & Research Centre Blood Bank,0824-2225533,ajhospital.mangaluru@example.com,"NH-66, Kuntikana, Bejai",Mangaluru,Karnataka,India
+23,Red Circle Blood Centre,0816-2278900,redcircle.tumakuru@example.com,"Ring Road, Gandhi Nagar",Tumakuru,Karnataka,India
+24,R. L. Jalappa Hospital Blood Bank,08152-243003,rljalappa.kolar@example.com,"Tamaka, Kolar",Kolar,Karnataka,India
+25,Health Care Blood Bank Gadag,08472-261886,healthcare.gadag@example.com,"Chakkar Katta, Maktampura",Gadag,Karnataka,India
+26,King George Hospital Blood Bank,0891-2564891,kgh.visakhapatnam@example.com,Maharanipeta,Visakhapatnam,Andhra Pradesh,India
+27,Indian Red Cross Society Blood Bank Vijayawada,0866-2576135,ircs.vijayawada@example.com,Gandhi Nagar,Vijayawada,Andhra Pradesh,India
+28,Tomo Riba Institute of Health & Medical Sciences Blood Bank,0360-2244248,trihms.naharlagun@example.com,"Naharlagun, Papum Pare",Itanagar,Arunachal Pradesh,India
+29,Gauhati Medical College Hospital Blood Bank,0361-2529457,gmch.guwahati@example.com,"Bhangagarh, Narakasur Hilltop",Guwahati,Assam,India
+30,IGIMS Patna Blood Bank,0612-2297099,igims.patna@example.com,"Sheikhpura, Bailey Road",Patna,Bihar,India
+31,Patna Medical College Hospital Blood Bank,0612-2300080,pmch.patna@example.com,Ashok Rajpath,Patna,Bihar,India
+32,Dr. B. R. Ambedkar Memorial Hospital Blood Bank,0771-2890024,bramh.raipur@example.com,"Jail Road, Moudhapara",Raipur,Chhattisgarh,India
+33,Goa Medical College Blood Bank,0832-2458724,gmc.bambolim@example.com,Bambolim,Panaji,Goa,India
+34,Surat Raktdan Kendra,0261-2424594,raktdan.surat@example.com,"Udhna Darwaja, Ring Road",Surat,Gujarat,India
+35,Civil Hospital Blood Bank Ahmedabad,079-22683721,civilhosp.ahmedabad@example.com,Asarwa,Ahmedabad,Gujarat,India
+36,Gurugram General Hospital Blood Bank,0124-2321121,generalhosp.gurugram@example.com,"Civil Lines, Sector 10",Gurugram,Haryana,India
+37,Indira Gandhi Medical College Blood Bank,0177-2883401,igmc.shimla@example.com,"Lakkar Bazar, Ridge Sanjauli Road",Shimla,Himachal Pradesh,India
+38,RIMS Ranchi Blood Bank,0651-2541533,rims.ranchi@example.com,Bariatu,Ranchi,Jharkhand,India
+39,Government Medical College Blood Bank Thiruvananthapuram,0471-2528300,gmctvm.kerala@example.com,"Ulloor, Medical College PO",Thiruvananthapuram,Kerala,India
+40,IMA Blood Bank Kochi,0484-2394865,imabb.kochi@example.com,"Kaloor, Ernakulam",Kochi,Kerala,India
+41,Hamidia Hospital Blood Bank,0755-4050150,hamidia.bhopal@example.com,"Royal Market, Sultania Road",Bhopal,Madhya Pradesh,India
+42,M. Y. Hospital Blood Bank,0731-2527301,myhospital.indore@example.com,"A. B. Road, CRP Line",Indore,Madhya Pradesh,India
+43,Indian Red Cross Society Mumbai,022-22663195,ircs.mumbai@example.com,"Shaheed Bhagat Singh Marg, Fort",Mumbai,Maharashtra,India
+44,Tata Memorial Hospital Blood Bank,022-24127096,tatamemorial.mumbai@example.com,"Dr. E. Borges Road, Parel",Mumbai,Maharashtra,India
+45,Kokilaben Dhirubhai Ambani Hospital Blood Bank,022-30900900,kokilaben.mumbai@example.com,Andheri West,Mumbai,Maharashtra,India
+46,Sassoon General Hospital Blood Bank,020-26128000,sassoon.pune@example.com,"Station Road, Agarkar Nagar",Pune,Maharashtra,India
+47,RIMS Imphal Blood Bank,0385-2414750,rims.imphal@example.com,Lamphelpat,Imphal,Manipur,India
+48,NEIGRIHMS Blood Bank,0364-2538013,neigrihms.shillong@example.com,Mawdiangdiang,Shillong,Meghalaya,India
+49,Civil Hospital Blood Bank Aizawl,0389-2322318,civilhosp.aizawl@example.com,Dawrpui,Aizawl,Mizoram,India
+50,Naga Hospital Authority Blood Bank,0370-2222916,nhak.kohima@example.com,Midland,Kohima,Nagaland,India
+51,Capital Hospital Blood Bank,0674-2391983,capitalhosp.bhubaneswar@example.com,"Unit 6, Ganga Nagar",Bhubaneswar,Odisha,India
+52,Dayanand Medical College & Hospital Blood Bank,0161-4687700,dmch.ludhiana@example.com,"Tagore Nagar, Civil Lines",Ludhiana,Punjab,India
+53,SMS Hospital Blood Bank,0141-2518222,smshospital.jaipur@example.com,Jawahar Lal Nehru Marg,Jaipur,Rajasthan,India
+54,STNM Hospital Blood Bank,03592-202944,stnm.gangtok@example.com,Sochakgang,Gangtok,Sikkim,India
+55,Indian Red Cross Society Chennai,044-28554425,ircs.chennai@example.com,"Montieth Road, Egmore",Chennai,Tamil Nadu,India
+56,Jeevan Blood Bank & Research Centre,044-28220494,jeevan.chennai@example.com,Gopalapuram,Chennai,Tamil Nadu,India
+57,Lions Blood Bank Chennai,044-28414949,lions.chennai@example.com,Egmore,Chennai,Tamil Nadu,India
+58,Chiranjeevi Blood Bank,040-23559555,chiranjeevi.hyderabad@example.com,Jubilee Hills,Hyderabad,Telangana,India
+59,NIMS Blood Bank Hyderabad,040-23489000,nims.hyderabad@example.com,Punjagutta,Hyderabad,Telangana,India
+60,AGMC & GBP Hospital Blood Bank,0381-2355881,gbphosp.agartala@example.com,Kunjaban,Agartala,Tripura,India
+61,King George's Medical University Blood Bank,0522-2257540,kgmu.lucknow@example.com,"Shah Mina Road, Chowk",Lucknow,Uttar Pradesh,India
+62,SGPGI Blood Bank Lucknow,0522-2494000,sgpgi.lucknow@example.com,Raebareli Road,Lucknow,Uttar Pradesh,India
+63,Doon Medical College Hospital Blood Bank,0135-2659355,doonhosp.dehradun@example.com,"Patel Nagar, Dehrakhas",Dehradun,Uttarakhand,India
+64,Kolkata Central Blood Bank,033-23510619,centralbb.kolkata@example.com,Maniktala Main Road,Kolkata,West Bengal,India
+65,Life Care Blood Bank Kolkata,033-22842298,lifecare.kolkata@example.com,Park Street Area,Kolkata,West Bengal,India
+66,G. B. Pant Hospital Blood Bank,03192-232102,gbpant.portblair@example.com,Atlanta Point,Sri Vijaya Puram,Andaman and Nicobar Islands,India
+67,PGIMER Blood Bank Chandigarh,0172-2756480,pgimer.chandigarh@example.com,Sector 12,Chandigarh,Chandigarh,India
+68,Shri Vinoba Bhave Civil Hospital Blood Bank,0260-2642940,vbch.silvassa@example.com,Sayli Road,Silvassa,Dadra and Nagar Haveli and Daman and Diu,India
+69,AIIMS Blood Bank,011-26594405,aiims.delhi@example.com,Ansari Nagar East,New Delhi,Delhi,India
+70,Indian Red Cross Society National Blood Bank,011-23359379,ircs.delhi@example.com,"Red Cross Road, Sansad Marg",New Delhi,Delhi,India
+71,Rotary Blood Bank Delhi,011-29054066,rotary.delhi@example.com,Tughlakabad Institutional Area,New Delhi,Delhi,India
+72,SMHS Hospital Blood Bank Srinagar,0194-2504795,smhs.srinagar@example.com,Karan Nagar,Srinagar,Jammu and Kashmir,India
+73,SNM Hospital Blood Bank Leh,01982-252014,snmhosp.leh@example.com,Skara,Leh,Ladakh,India
+74,Indira Gandhi Hospital Blood Bank Kavaratti,04896-262316,ighosp.kavaratti@example.com,Kavaratti Island,Kavaratti,Lakshadweep,India
+75,JIPMER Blood Bank Puducherry,0413-2296000,jipmer.puducherry@example.com,"Dhanvantri Nagar, Gorimedu",Puducherry,Puducherry,India

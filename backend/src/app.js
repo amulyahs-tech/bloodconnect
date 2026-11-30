@@ -1,0 +1,71 @@
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const cors = require('cors');
+const { getDbClient } = require('./db/client');
+const { createPublicRouter } = require('./routes/publicRoutes');
+const { createAdminRouter } = require('./routes/adminRoutes');
+
+function createApp(dbProvider = getDbClient) {
+  const app = express();
+
+  const corsOrigins = process.env.CORS_ORIGINS || '*';
+  app.use(
+    cors({
+      origin: corsOrigins === '*' ? '*' : corsOrigins.split(',').map((o) => o.trim()),
+    })
+  );
+  app.use(express.json());
+
+  app.get('/api', (req, res) => {
+    res.json({
+      name: 'BloodConnect API',
+      status: 'running',
+      mode: 'zero-login',
+      endpoints: [
+        'GET /api/health',
+        'GET /api/cities',
+        'GET /api/search?city={city}&group={bloodGroup}',
+        'GET /api/blood-banks?city={city}',
+        'GET /api/blood-banks/:bankId',
+        'GET /api/admin/inventory?bankId={bankId}',
+        'PUT /api/admin/inventory/:bloodGroup',
+        'GET /api/admin/reminders',
+        'POST /api/internal/send-reminders',
+      ],
+    });
+  });
+
+  app.use('/api', createPublicRouter(dbProvider));
+  app.use('/api', createAdminRouter(dbProvider));
+
+  const dashboardDist = path.resolve(__dirname, '../../admin-dashboard/dist');
+  if (fs.existsSync(dashboardDist)) {
+    app.use(express.static(dashboardDist));
+    app.get(/^(?!\/api).*/, (req, res) => {
+      res.sendFile(path.join(dashboardDist, 'index.html'));
+    });
+  } else {
+    app.get('/', (req, res) => {
+      res.redirect('/api');
+    });
+  }
+
+  app.use('/api', (req, res) => {
+    res.status(404).json({ error: `Route not found: ${req.method} ${req.originalUrl}` });
+  });
+
+  // eslint-disable-next-line no-unused-vars
+  app.use((err, req, res, next) => {
+    console.error('API Error:', err);
+    res.status(err.status || 500).json({
+      error: err.message || 'Internal server error',
+    });
+  });
+
+  return app;
+}
+
+module.exports = {
+  createApp,
+};
