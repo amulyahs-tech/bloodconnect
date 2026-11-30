@@ -134,7 +134,7 @@ export default function BanksScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
+  container: { flex: 1, minHeight: 0, backgroundColor: COLORS.background },
   header: {
     backgroundColor: COLORS.surface,
     padding: 16,

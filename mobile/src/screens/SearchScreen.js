@@ -127,11 +127,11 @@ export default function SearchScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <View style={[styles.header, { paddingTop: Math.max(insets.top, 12) + 6 }]}>
+      <View style={[styles.header, { paddingTop: Math.max(insets.top, 8) + 4 }]}>
         <View style={styles.headerTitleRow}>
-          <View>
+          <View style={{ flex: 1, marginRight: 8 }}>
             <Text style={styles.appTitle}>BloodConnect</Text>
-            <Text style={styles.appSubtitle}>Zero-Login Real-Time Blood Availability</Text>
+            <Text style={styles.appSubtitle} numberOfLines={1}>Zero-Login Blood Availability</Text>
           </View>
           <View style={[styles.modeBadge, sourceMode === 'live' ? styles.modeLive : styles.modeOffline]}>
             <View style={[styles.dot, { backgroundColor: sourceMode === 'live' ? COLORS.success : COLORS.info }]} />
@@ -155,68 +155,6 @@ export default function SearchScreen({ navigation }) {
             </TouchableOpacity>
           )}
         </View>
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
-          {FEATURED_CITIES.map((c) => {
-            const active = (c === 'All' && !cityQuery) || cityQuery.toLowerCase() === c.toLowerCase();
-            return (
-              <TouchableOpacity
-                key={c}
-                style={[styles.cityChip, active && styles.cityChipActive]}
-                onPress={() => setCityQuery(c === 'All' ? '' : c)}
-              >
-                <Text style={[styles.cityChipText, active && styles.cityChipTextActive]}>{c}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.groupsRow}>
-          {GROUP_OPTIONS.map((grp) => {
-            const active = selectedGroup === grp;
-            return (
-              <TouchableOpacity
-                key={grp}
-                style={[styles.groupChip, active && styles.groupChipActive]}
-                onPress={() => setSelectedGroup(grp)}
-              >
-                <Text style={[styles.groupChipText, active && styles.groupChipTextActive]}>
-                  {grp === 'ALL' ? 'All Groups' : grp}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.groupsRow}>
-          {FRESHNESS_OPTIONS.map((opt) => {
-            const active = freshnessFilter === opt.key;
-            return (
-              <TouchableOpacity
-                key={opt.key}
-                style={[styles.freshChip, active && styles.freshChipActive]}
-                onPress={() => setFreshnessFilter(opt.key)}
-              >
-                <Text style={[styles.freshChipText, active && styles.freshChipTextActive]}>{opt.label}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-
-        <View style={styles.filterFooter}>
-          <Text style={styles.countText}>
-            {results.length} {results.length === 1 ? 'record' : 'records'} across {cities.length || 45} cities
-          </Text>
-          <View style={styles.switchWrap}>
-            <Text style={styles.switchLabel}>In stock only</Text>
-            <Switch
-              value={onlyAvailable}
-              onValueChange={setOnlyAvailable}
-              trackColor={{ false: COLORS.border, true: COLORS.primaryLight }}
-              thumbColor={onlyAvailable ? COLORS.primary : '#CBD5E1'}
-            />
-          </View>
-        </View>
       </View>
 
       {loading ? (
@@ -230,7 +168,73 @@ export default function SearchScreen({ navigation }) {
           keyExtractor={(item) => `${item.bank_id}-${item.blood_group}`}
           renderItem={renderItem}
           contentContainerStyle={styles.listContent}
-          ListHeaderComponent={<DisclaimerBanner compact />}
+          ListHeaderComponent={
+            <View style={styles.filtersContainer}>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
+                {FEATURED_CITIES.map((c) => {
+                  const active = (c === 'All' && !cityQuery) || cityQuery.toLowerCase() === c.toLowerCase();
+                  return (
+                    <TouchableOpacity
+                      key={c}
+                      style={[styles.cityChip, active && styles.cityChipActive]}
+                      onPress={() => setCityQuery(c === 'All' ? '' : c)}
+                    >
+                      <Text style={[styles.cityChipText, active && styles.cityChipTextActive]}>{c}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.groupsRow}>
+                {GROUP_OPTIONS.map((grp) => {
+                  const active = selectedGroup === grp;
+                  return (
+                    <TouchableOpacity
+                      key={grp}
+                      style={[styles.groupChip, active && styles.groupChipActive]}
+                      onPress={() => setSelectedGroup(grp)}
+                    >
+                      <Text style={[styles.groupChipText, active && styles.groupChipTextActive]}>
+                        {grp === 'ALL' ? 'All Groups' : grp}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.groupsRow}>
+                {FRESHNESS_OPTIONS.map((opt) => {
+                  const active = freshnessFilter === opt.key;
+                  return (
+                    <TouchableOpacity
+                      key={opt.key}
+                      style={[styles.freshChip, active && styles.freshChipActive]}
+                      onPress={() => setFreshnessFilter(opt.key)}
+                    >
+                      <Text style={[styles.freshChipText, active && styles.freshChipTextActive]}>{opt.label}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+
+              <View style={styles.filterFooter}>
+                <Text style={styles.countText}>
+                  {results.length} {results.length === 1 ? 'record' : 'records'} across {cities.length || 45} cities
+                </Text>
+                <View style={styles.switchWrap}>
+                  <Text style={styles.switchLabel}>In stock only</Text>
+                  <Switch
+                    value={onlyAvailable}
+                    onValueChange={setOnlyAvailable}
+                    trackColor={{ false: COLORS.border, true: COLORS.primaryLight }}
+                    thumbColor={onlyAvailable ? COLORS.primary : '#CBD5E1'}
+                  />
+                </View>
+              </View>
+
+              <DisclaimerBanner compact />
+            </View>
+          }
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={() => loadResults(true)} colors={[COLORS.primary]} />
           }
@@ -248,14 +252,18 @@ export default function SearchScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
+  container: { flex: 1, minHeight: 0, backgroundColor: COLORS.background },
   header: {
     backgroundColor: COLORS.surface,
-    paddingHorizontal: 16,
-    paddingTop: 12,
+    paddingHorizontal: 14,
+    paddingTop: 10,
     paddingBottom: 10,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
+  },
+  filtersContainer: {
+    paddingTop: 8,
+    paddingBottom: 4,
   },
   headerTitleRow: {
     flexDirection: 'row',

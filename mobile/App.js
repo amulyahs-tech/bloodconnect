@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -17,6 +18,8 @@ const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
 function MainTabs() {
+  const insets = useSafeAreaInsets();
+  const bottomPad = Platform.OS === 'web' ? 8 : Math.max(insets.bottom, 8);
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -26,8 +29,8 @@ function MainTabs() {
         tabBarActiveTintColor: COLORS.primary,
         tabBarInactiveTintColor: COLORS.textMuted,
         tabBarStyle: {
-          height: 62,
-          paddingBottom: 8,
+          height: 56 + bottomPad,
+          paddingBottom: bottomPad,
           paddingTop: 6,
           backgroundColor: COLORS.surface,
           borderTopColor: COLORS.border,
@@ -67,27 +70,68 @@ function MainTabs() {
 }
 
 export default function App() {
+  useEffect(() => {
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      const style = document.createElement('style');
+      style.textContent = `
+        html, body, #root {
+          width: 100%;
+          max-width: 100vw;
+          height: 100%;
+          height: 100dvh;
+          margin: 0;
+          padding: 0;
+          overflow: hidden;
+          background: #F1F5F9;
+          -webkit-text-size-adjust: 100%;
+        }
+      `;
+      document.head.appendChild(style);
+      const vp = document.querySelector('meta[name="viewport"]');
+      if (vp) {
+        vp.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover');
+      }
+      return () => {
+        document.head.removeChild(style);
+      };
+    }
+    return undefined;
+  }, []);
+
   return (
     <SafeAreaProvider>
-      <NavigationContainer>
-        <StatusBar style="dark" />
-        <Stack.Navigator>
-          <Stack.Screen
-            name="Home"
-            component={MainTabs}
-            options={{ headerShown: false }}
-          />
-          <Stack.Screen
-            name="BankDetail"
-            component={BankDetailScreen}
-            options={({ route }) => ({
-              title: route.params?.bankName || 'Blood Bank Details',
-              headerTintColor: COLORS.primary,
-              headerTitleStyle: { color: COLORS.text, fontWeight: '700' },
-            })}
-          />
-        </Stack.Navigator>
-      </NavigationContainer>
+      <View style={styles.rootShell}>
+        <NavigationContainer>
+          <StatusBar style="dark" />
+          <Stack.Navigator>
+            <Stack.Screen
+              name="Home"
+              component={MainTabs}
+              options={{ headerShown: false }}
+            />
+            <Stack.Screen
+              name="BankDetail"
+              component={BankDetailScreen}
+              options={({ route }) => ({
+                title: route.params?.bankName || 'Blood Bank Details',
+                headerTintColor: COLORS.primary,
+                headerTitleStyle: { color: COLORS.text, fontWeight: '700' },
+              })}
+            />
+          </Stack.Navigator>
+        </NavigationContainer>
+      </View>
     </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  rootShell: {
+    flex: 1,
+    width: '100%',
+    maxWidth: Platform.OS === 'web' ? 540 : undefined,
+    alignSelf: 'center',
+    backgroundColor: COLORS.background,
+    overflow: 'hidden',
+  },
+});

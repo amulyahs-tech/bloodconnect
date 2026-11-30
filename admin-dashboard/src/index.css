@@ -277,3 +277,36 @@ th {
   align-items: center;
   margin-bottom: 16px;
 }
+
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 640px) {
+  .layout {
+    padding: 12px 12px 32px;
+  }
+  .topbar {
+    padding: 14px;
+  }
+  .brand h1 {
+    font-size: 20px;
+  }
+  select {
+    min-width: 0;
+    width: 100%;
+  }
+  .tabs {
+    flex-wrap: wrap;
+  }
+  .tab-btn {
+    flex: 1 1 auto;
+    font-size: 13px;
+    padding: 8px 12px;
+  }
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}

@@ -279,6 +279,7 @@ export default function App() {
           <div className="alert alert-warning">
             Displays recorded inventory only. Confirm physical availability directly with the blood bank.
           </div>
+          <div className="table-wrap">
           <table>
             <thead>
               <tr>
@@ -316,6 +317,7 @@ export default function App() {
               })}
             </tbody>
           </table>
+          </div>
         </section>
       )}
 
@@ -333,6 +335,7 @@ export default function App() {
             </button>
           </div>
 
+          <div className="table-wrap">
           <table>
             <thead>
               <tr>
@@ -357,6 +360,7 @@ export default function App() {
               ))}
             </tbody>
           </table>
+          </div>
         </section>
       )}
     </div>
