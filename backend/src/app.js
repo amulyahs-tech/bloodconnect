@@ -41,9 +41,17 @@ function createApp(dbProvider = getDbClient) {
 
   const mobileWebDist = path.resolve(__dirname, '../../mobile/dist');
   if (fs.existsSync(mobileWebDist)) {
-    app.use('/app', express.static(mobileWebDist));
+    app.use('/app', express.static(mobileWebDist, { index: false }));
     app.get(/^\/app(\/.*)?$/, (req, res) => {
-      res.sendFile(path.join(mobileWebDist, 'index.html'));
+      const indexPath = path.join(mobileWebDist, 'index.html');
+      let html = fs.readFileSync(indexPath, 'utf8');
+      if (!html.includes('rel="manifest"')) {
+        html = html.replace(
+          '</head>',
+          '<link rel="manifest" href="/app/manifest.json" />\n<link rel="apple-touch-icon" href="/app/apple-touch-icon.png" />\n</head>'
+        );
+      }
+      res.type('html').send(html);
     });
   }
 
