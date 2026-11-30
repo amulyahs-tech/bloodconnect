@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -58,12 +59,19 @@ export default function RemindersScreen() {
     try {
       const res = await triggerReminderCheck();
       await loadAll();
-      Alert.alert(
-        'Reminder Check Complete',
-        `Detected ${res.staleCount} stale blood bank(s). Logged ${res.remindersProcessed} reminder(s).`
-      );
+      const summary = `Detected ${res.staleCount} stale blood bank(s). Logged ${res.remindersProcessed} reminder(s).`;
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.alert(summary);
+      } else {
+        Alert.alert('Reminder Check Complete', summary);
+      }
     } catch (err) {
-      Alert.alert('Reminder Error', err.message || 'Failed to process reminders');
+      const msg = err.message || 'Failed to process reminders';
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.alert(msg);
+      } else {
+        Alert.alert('Reminder Error', msg);
+      }
     } finally {
       setRunningCheck(false);
     }

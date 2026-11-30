@@ -39,10 +39,18 @@ function createApp(dbProvider = getDbClient) {
   app.use('/api', createPublicRouter(dbProvider));
   app.use('/api', createAdminRouter(dbProvider));
 
+  const mobileWebDist = path.resolve(__dirname, '../../mobile/dist');
+  if (fs.existsSync(mobileWebDist)) {
+    app.use('/app', express.static(mobileWebDist));
+    app.get(/^\/app(\/.*)?$/, (req, res) => {
+      res.sendFile(path.join(mobileWebDist, 'index.html'));
+    });
+  }
+
   const dashboardDist = path.resolve(__dirname, '../../admin-dashboard/dist');
   if (fs.existsSync(dashboardDist)) {
     app.use(express.static(dashboardDist));
-    app.get(/^(?!\/api).*/, (req, res) => {
+    app.get(/^(?!\/api|\/app).*/, (req, res) => {
       res.sendFile(path.join(dashboardDist, 'index.html'));
     });
   } else {

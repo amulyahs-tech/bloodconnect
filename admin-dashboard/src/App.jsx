@@ -139,7 +139,16 @@ export default function App() {
           <h1>BloodConnect Admin Dashboard</h1>
           <p>Zero-Login Inventory Management, City Search & Reminder Monitor</p>
         </div>
-        <span className="badge">Zero-Login Mode Active</span>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <a
+            href="/app"
+            className="btn"
+            style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}
+          >
+            Open Mobile App Link (/app)
+          </a>
+          <span className="badge">Zero-Login Mode Active</span>
+        </div>
       </header>
 
       {errorMessage && <div className="alert alert-warning">{errorMessage}</div>}

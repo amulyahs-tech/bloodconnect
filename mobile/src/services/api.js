@@ -11,6 +11,12 @@ export function getDefaultApiUrl() {
   if (process.env.EXPO_PUBLIC_API_URL) {
     return process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
   }
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin) {
+    if (window.location.port === '8081' || window.location.port === '19006') {
+      return 'http://localhost:4000/api';
+    }
+    return `${window.location.origin}/api`;
+  }
   if (Platform.OS === 'android') {
     return 'http://10.0.2.2:4000/api';
   }

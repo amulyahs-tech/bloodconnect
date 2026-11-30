@@ -17,7 +17,16 @@
       }
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png",
+      "name": "BloodConnect",
+      "shortName": "BloodConnect",
+      "display": "standalone",
+      "themeColor": "#C81E1E",
+      "backgroundColor": "#F8FAFC"
+    },
+    "experiments": {
+      "baseUrl": "/app"
     },
     "plugins": []
   }

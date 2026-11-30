@@ -3,8 +3,8 @@ services:
     name: bloodconnect
     runtime: node
     plan: free
-    buildCommand: npm --prefix admin-dashboard install --include=dev && npm --prefix admin-dashboard run build && npm --prefix backend install --omit=dev
-    startCommand: npm --prefix backend start
+    buildCommand: cd admin-dashboard && npm install --include=dev && npm run build && cd ../mobile && npm install --include=dev && EXPO_NO_TELEMETRY=1 npx expo export --platform web --output-dir dist && cd ../backend && npm install --omit=dev
+    startCommand: cd backend && npm start
     healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
