@@ -22,6 +22,7 @@ export function getFreshnessInfo(isoTimestamp) {
       hoursAgo: 9999,
       color: COLORS.danger,
       bg: COLORS.dangerBg,
+      border: COLORS.dangerBorder,
       isStale: true,
     };
   }
@@ -48,6 +49,7 @@ export function getFreshnessInfo(isoTimestamp) {
       hoursAgo,
       color: COLORS.success,
       bg: COLORS.successBg,
+      border: COLORS.successBorder,
       isStale: false,
     };
   }
@@ -60,6 +62,7 @@ export function getFreshnessInfo(isoTimestamp) {
       hoursAgo,
       color: COLORS.warning,
       bg: COLORS.warningBg,
+      border: COLORS.warningBorder,
       isStale: true,
     };
   }
@@ -71,6 +74,7 @@ export function getFreshnessInfo(isoTimestamp) {
     hoursAgo,
     color: COLORS.danger,
     bg: COLORS.dangerBg,
+    border: COLORS.dangerBorder,
     isStale: true,
   };
 }

@@ -68,7 +68,9 @@ export default function BanksScreen({ navigation }) {
         </View>
 
         <View style={styles.footer}>
-          <Text style={[styles.freshText, { color: freshness.color }]}>{freshness.label}</Text>
+          <View style={[styles.freshPill, { backgroundColor: freshness.bg, borderColor: freshness.border }]}>
+            <Text style={[styles.freshText, { color: freshness.color }]}>{freshness.label}</Text>
+          </View>
           <View style={styles.actions}>
             <TouchableOpacity style={styles.smallBtn} onPress={() => dialPhone(item.phone)}>
               <Ionicons name="call-outline" size={14} color={COLORS.primary} />
@@ -153,12 +155,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  input: { flex: 1, marginLeft: 8, fontSize: 14, color: COLORS.text },
-  list: { padding: 16, paddingBottom: 24 },
+  input: { flex: 1, minWidth: 0, marginLeft: 8, fontSize: 14, color: COLORS.text },
+  list: { padding: 14, paddingBottom: 24 },
   card: {
     backgroundColor: COLORS.surface,
     borderRadius: 14,
-    padding: 14,
+    padding: 13,
     marginBottom: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -166,14 +168,14 @@ const styles = StyleSheet.create({
   },
   row: { flexDirection: 'row', alignItems: 'center' },
   iconCircle: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
     borderRadius: 12,
     backgroundColor: COLORS.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  info: { flex: 1, marginHorizontal: 12 },
+  info: { flex: 1, minWidth: 0, marginHorizontal: 10 },
   name: { fontSize: 15, fontWeight: '700', color: COLORS.text },
   location: { fontSize: 12, color: COLORS.primary, fontWeight: '600', marginTop: 2 },
   address: { fontSize: 12, color: COLORS.textMuted, marginTop: 2 },
@@ -188,14 +190,22 @@ const styles = StyleSheet.create({
   unitsSub: { fontSize: 10, color: COLORS.textMuted, fontWeight: '600' },
   footer: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     marginTop: 12,
     paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: COLORS.surfaceMuted,
   },
-  freshText: { fontSize: 11, fontWeight: '600' },
+  freshPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  freshText: { fontSize: 11, fontWeight: '700' },
   actions: { flexDirection: 'row', gap: 8 },
   smallBtn: {
     flexDirection: 'row',

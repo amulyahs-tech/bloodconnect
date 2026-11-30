@@ -22,7 +22,7 @@
       "name": "BloodConnect",
       "shortName": "BloodConnect",
       "display": "standalone",
-      "themeColor": "#C81E1E",
+      "themeColor": "#1D4ED8",
       "backgroundColor": "#F8FAFC"
     },
     "experiments": {

@@ -85,13 +85,6 @@ export default function BankDetailScreen({ route, navigation }) {
 
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Blood Group Inventory ({totalUnits} total units)</Text>
-        <TouchableOpacity
-          style={styles.manageLink}
-          onPress={() => navigation.navigate('Manage Stock', { preselectBankId: bank.bank_id })}
-        >
-          <Ionicons name="create-outline" size={15} color={COLORS.primary} />
-          <Text style={styles.manageLinkText}>Update Stock</Text>
-        </TouchableOpacity>
       </View>
 
       <View style={styles.grid}>
@@ -107,7 +100,9 @@ export default function BankDetailScreen({ route, navigation }) {
                 </View>
               </View>
               <Text style={styles.unitsBig}>{item.available_units} units</Text>
-              <Text style={[styles.freshSmall, { color: fresh.color }]}>{fresh.label}</Text>
+              <View style={[styles.freshPill, { backgroundColor: fresh.bg, borderColor: fresh.border }]}>
+                <Text style={[styles.freshSmall, { color: fresh.color }]}>{fresh.label}</Text>
+              </View>
               <Text style={styles.timestampText}>{formatReadableDate(item.last_update_timestamp)}</Text>
             </View>
           );
@@ -118,8 +113,8 @@ export default function BankDetailScreen({ route, navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: COLORS.background },
-  content: { padding: 16, paddingBottom: 32 },
+  container: { flex: 1, minHeight: 0, backgroundColor: COLORS.background },
+  content: { padding: 14, paddingBottom: 32 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   profileCard: {
     backgroundColor: COLORS.surface,
@@ -173,17 +168,26 @@ const styles = StyleSheet.create({
   },
   stockCard: {
     width: '48.5%',
+    minWidth: 0,
     backgroundColor: COLORS.surface,
     borderRadius: 14,
-    padding: 12,
+    padding: 11,
     marginBottom: 10,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  stockTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  stockTop: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 4 },
   statusChip: { paddingHorizontal: 6, paddingVertical: 3, borderRadius: 6 },
   statusText: { fontSize: 10, fontWeight: '700' },
-  unitsBig: { fontSize: 20, fontWeight: '800', color: COLORS.text, marginTop: 10 },
-  freshSmall: { fontSize: 11, fontWeight: '700', marginTop: 2 },
+  unitsBig: { fontSize: 18, fontWeight: '800', color: COLORS.text, marginTop: 8 },
+  freshPill: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+    borderWidth: 1,
+    marginTop: 4,
+  },
+  freshSmall: { fontSize: 10, fontWeight: '700' },
   timestampText: { fontSize: 10, color: COLORS.textMuted, marginTop: 2 },
 });

@@ -1,7 +1,7 @@
 :root {
-  --primary: #c81e1e;
-  --primary-dark: #991b1b;
-  --primary-soft: #fef2f2;
+  --primary: #1d4ed8;
+  --primary-dark: #1e40af;
+  --primary-soft: #eff6ff;
   --bg: #f8fafc;
   --surface: #ffffff;
   --border: #e2e8f0;
@@ -258,16 +258,19 @@ th {
 .fresh-green {
   background: #ecfdf5;
   color: #059669;
+  border: 1px solid #a7f3d0;
 }
 
 .fresh-yellow {
-  background: #fffbeb;
-  color: #b45309;
+  background: #fef08a;
+  color: #854d0e;
+  border: 1px solid #facc15;
 }
 
 .fresh-red {
   background: #fef2f2;
   color: #dc2626;
+  border: 1px solid #fecaca;
 }
 
 .legend-bar {

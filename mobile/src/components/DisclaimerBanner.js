@@ -6,9 +6,9 @@ import { COLORS } from '../constants/theme';
 export default function DisclaimerBanner({ compact = false }) {
   return (
     <View style={[styles.container, compact && styles.compact]}>
-      <Ionicons name="information-circle" size={18} color={COLORS.warning} style={styles.icon} />
+      <Ionicons name="information-circle-outline" size={16} color={COLORS.textSecondary} style={styles.icon} />
       <Text style={styles.text}>
-        Displays recorded inventory only. Contact the blood bank directly to confirm physical availability before making arrangements.
+        Recorded inventory only. Call the blood bank to confirm physical availability before visiting.
       </Text>
     </View>
   );
@@ -18,26 +18,26 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: COLORS.warningBg,
-    borderColor: '#FDE68A',
+    backgroundColor: COLORS.surfaceMuted,
+    borderColor: COLORS.border,
     borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    marginVertical: 8,
-  },
-  compact: {
+    borderRadius: 10,
     padding: 10,
     marginVertical: 6,
   },
+  compact: {
+    padding: 8,
+    marginVertical: 4,
+  },
   icon: {
-    marginRight: 8,
+    marginRight: 7,
     marginTop: 1,
   },
   text: {
     flex: 1,
-    fontSize: 12,
-    lineHeight: 17,
-    color: '#92400E',
+    fontSize: 11,
+    lineHeight: 16,
+    color: COLORS.textSecondary,
     fontWeight: '500',
   },
 });

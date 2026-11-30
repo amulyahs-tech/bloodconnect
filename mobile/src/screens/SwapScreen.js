@@ -478,7 +478,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  modalSearchInput: { flex: 1, marginLeft: 8, fontSize: 14, color: COLORS.text },
+  modalSearchInput: { flex: 1, minWidth: 0, marginLeft: 8, fontSize: 14, color: COLORS.text },
   pickerRow: {
     flexDirection: 'row',
     alignItems: 'center',
