@@ -31,13 +31,23 @@ export default function App() {
   const [searchGroup, setSearchGroup] = useState('ALL');
   const [searchResults, setSearchResults] = useState([]);
   const [triggeringReminders, setTriggeringReminders] = useState(false);
+  const [swaps, setSwaps] = useState([]);
+  const [swapFromBankId, setSwapFromBankId] = useState(1);
+  const [swapToBankId, setSwapToBankId] = useState(2);
+  const [swapGiveGroup, setSwapGiveGroup] = useState('B+');
+  const [swapGiveUnits, setSwapGiveUnits] = useState(2);
+  const [swapReceiveGroup, setSwapReceiveGroup] = useState('A+');
+  const [swapReceiveUnits, setSwapReceiveUnits] = useState(2);
+  const [swapNote, setSwapNote] = useState('');
+  const [submittingSwap, setSubmittingSwap] = useState(false);
 
   const loadOverview = useCallback(async () => {
     try {
-      const [hRes, bRes, rRes] = await Promise.all([
+      const [hRes, bRes, rRes, sRes] = await Promise.all([
         fetch(`${API_BASE}/health`),
         fetch(`${API_BASE}/blood-banks`),
         fetch(`${API_BASE}/admin/reminders?limit=40`),
+        fetch(`${API_BASE}/swaps?limit=30`),
       ]);
       if (hRes.ok) setHealth(await hRes.json());
       if (bRes.ok) {
@@ -45,6 +55,10 @@ export default function App() {
         setBanks(bJson.bloodBanks || []);
       }
       if (rRes.ok) setReminders(await rRes.json());
+      if (sRes.ok) {
+        const sJson = await sRes.json();
+        setSwaps(sJson.swaps || []);
+      }
       setErrorMessage('');
     } catch (err) {
       setErrorMessage(`Could not reach backend API at ${API_BASE}: ${err.message}`);
@@ -132,6 +146,36 @@ export default function App() {
     }
   };
 
+  const handleExecuteSwap = async () => {
+    setSubmittingSwap(true);
+    setStatusMessage('');
+    setErrorMessage('');
+    try {
+      const res = await fetch(`${API_BASE}/swaps`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fromBankId: Number(swapFromBankId),
+          toBankId: Number(swapToBankId),
+          giveBloodGroup: swapGiveGroup,
+          giveUnits: Number(swapGiveUnits),
+          receiveBloodGroup: Number(swapReceiveUnits) > 0 ? swapReceiveGroup : null,
+          receiveUnits: Number(swapReceiveUnits) || 0,
+          notes: swapNote,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Swap failed');
+      setStatusMessage(data.message);
+      setSwapNote('');
+      await Promise.all([loadBankInventory(selectedBankId), loadOverview()]);
+    } catch (err) {
+      setErrorMessage(err.message);
+    } finally {
+      setSubmittingSwap(false);
+    }
+  };
+
   return (
     <div className="layout">
       <header className="topbar">
@@ -183,6 +227,9 @@ export default function App() {
       <nav className="tabs">
         <button className={`tab-btn ${tab === 'inventory' ? 'active' : ''}`} onClick={() => setTab('inventory')}>
           Manage Bank Stock
+        </button>
+        <button className={`tab-btn ${tab === 'swaps' ? 'active' : ''}`} onClick={() => setTab('swaps')}>
+          Blood Swaps ({swaps.length})
         </button>
         <button className={`tab-btn ${tab === 'search' ? 'active' : ''}`} onClick={() => setTab('search')}>
           Public Search Preview
@@ -248,6 +295,90 @@ export default function App() {
                 </div>
               );
             })}
+          </div>
+        </section>
+      )}
+
+      {tab === 'swaps' && (
+        <section className="card">
+          <h2 style={{ marginTop: 0, fontSize: 18 }}>Swap Blood Units Between Blood Banks</h2>
+          <div className="controls-row">
+            <select value={swapFromBankId} onChange={(e) => setSwapFromBankId(Number(e.target.value))}>
+              {banks.map((b) => (
+                <option key={b.bank_id} value={b.bank_id}>
+                  From: {b.name} ({b.city})
+                </option>
+              ))}
+            </select>
+            <select value={swapToBankId} onChange={(e) => setSwapToBankId(Number(e.target.value))}>
+              {banks.map((b) => (
+                <option key={b.bank_id} value={b.bank_id}>
+                  To: {b.name} ({b.city})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="controls-row">
+            <select style={{ minWidth: 120, flex: 0 }} value={swapGiveGroup} onChange={(e) => setSwapGiveGroup(e.target.value)}>
+              {['O+', 'A+', 'B+', 'AB+', 'O-', 'A-', 'B-', 'AB-'].map((g) => (
+                <option key={g} value={g}>Send {g}</option>
+              ))}
+            </select>
+            <input
+              type="number"
+              min="1"
+              value={swapGiveUnits}
+              onChange={(e) => setSwapGiveUnits(e.target.value)}
+              placeholder="Send units"
+            />
+            <select style={{ minWidth: 130, flex: 0 }} value={swapReceiveGroup} onChange={(e) => setSwapReceiveGroup(e.target.value)}>
+              {['O+', 'A+', 'B+', 'AB+', 'O-', 'A-', 'B-', 'AB-'].map((g) => (
+                <option key={g} value={g}>Receive {g}</option>
+              ))}
+            </select>
+            <input
+              type="number"
+              min="0"
+              value={swapReceiveUnits}
+              onChange={(e) => setSwapReceiveUnits(e.target.value)}
+              placeholder="Receive units (0 = transfer)"
+            />
+            <input
+              type="text"
+              value={swapNote}
+              onChange={(e) => setSwapNote(e.target.value)}
+              placeholder="Note (optional)"
+            />
+            <button className="btn" disabled={submittingSwap} onClick={handleExecuteSwap}>
+              {submittingSwap ? 'Swapping...' : 'Execute Swap'}
+            </button>
+          </div>
+
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>From Bank</th>
+                  <th>To Bank</th>
+                  <th>Sent</th>
+                  <th>Received</th>
+                  <th>Type</th>
+                  <th>Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {swaps.map((s) => (
+                  <tr key={s.swap_id}>
+                    <td>{s.from_bank_name} ({s.from_city})</td>
+                    <td>{s.to_bank_name} ({s.to_city})</td>
+                    <td><strong>{s.give_units}× {s.give_blood_group}</strong></td>
+                    <td>{s.receive_units > 0 ? <strong>{s.receive_units}× {s.receive_blood_group}</strong> : '—'}</td>
+                    <td>{s.swap_type}</td>
+                    <td>{new Date(s.created_at).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
       )}

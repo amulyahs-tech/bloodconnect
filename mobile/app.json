@@ -10,7 +10,7 @@
       "package": "com.bloodconnect.app",
       "versionCode": 1,
       "adaptiveIcon": {
-        "backgroundColor": "#DC2626",
+        "backgroundColor": "#A51010",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"

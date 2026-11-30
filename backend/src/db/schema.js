@@ -41,6 +41,21 @@ async function initSchema(db = getDbClient()) {
       sent_at TEXT NOT NULL,
       FOREIGN KEY (bank_id) REFERENCES blood_banks(bank_id) ON DELETE CASCADE
     )`,
+    `CREATE TABLE IF NOT EXISTS blood_swaps (
+      swap_id INTEGER PRIMARY KEY AUTOINCREMENT,
+      from_bank_id INTEGER NOT NULL,
+      to_bank_id INTEGER NOT NULL,
+      give_blood_group TEXT NOT NULL,
+      give_units INTEGER NOT NULL,
+      receive_blood_group TEXT,
+      receive_units INTEGER NOT NULL DEFAULT 0,
+      swap_type TEXT NOT NULL DEFAULT 'swap',
+      notes TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'completed',
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (from_bank_id) REFERENCES blood_banks(bank_id) ON DELETE CASCADE,
+      FOREIGN KEY (to_bank_id) REFERENCES blood_banks(bank_id) ON DELETE CASCADE
+    )`,
     `CREATE INDEX IF NOT EXISTS idx_city ON blood_banks(city)`,
     `CREATE INDEX IF NOT EXISTS idx_group ON inventory(blood_group)`,
     `CREATE INDEX IF NOT EXISTS idx_bank_group ON inventory(bank_id, blood_group)`,

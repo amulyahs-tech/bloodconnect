@@ -11,6 +11,7 @@ import SearchScreen from './src/screens/SearchScreen';
 import BanksScreen from './src/screens/BanksScreen';
 import BankDetailScreen from './src/screens/BankDetailScreen';
 import StaffInventoryScreen from './src/screens/StaffInventoryScreen';
+import SwapScreen from './src/screens/SwapScreen';
 import RemindersScreen from './src/screens/RemindersScreen';
 import { COLORS } from './src/constants/theme';
 
@@ -39,6 +40,7 @@ function MainTabs() {
           let iconName = 'search';
           if (route.name === 'Find Blood') iconName = focused ? 'water' : 'water-outline';
           else if (route.name === 'Blood Banks') iconName = focused ? 'business' : 'business-outline';
+          else if (route.name === 'Swap') iconName = focused ? 'swap-horizontal' : 'swap-horizontal-outline';
           else if (route.name === 'Manage Stock') iconName = focused ? 'create' : 'create-outline';
           else if (route.name === 'Reminders') iconName = focused ? 'notifications' : 'notifications-outline';
           return <Ionicons name={iconName} size={size} color={color} />;
@@ -48,22 +50,27 @@ function MainTabs() {
       <Tab.Screen
         name="Find Blood"
         component={SearchScreen}
-        options={{ headerShown: false, title: 'Find Blood' }}
+        options={{ headerShown: false, title: 'Search' }}
       />
       <Tab.Screen
         name="Blood Banks"
         component={BanksScreen}
-        options={{ headerShown: false, title: 'Blood Banks' }}
+        options={{ headerShown: false, title: 'Banks' }}
+      />
+      <Tab.Screen
+        name="Swap"
+        component={SwapScreen}
+        options={{ headerShown: false, title: 'Swap' }}
       />
       <Tab.Screen
         name="Manage Stock"
         component={StaffInventoryScreen}
-        options={{ headerShown: false, title: 'Manage Stock' }}
+        options={{ headerShown: false, title: 'Stock' }}
       />
       <Tab.Screen
         name="Reminders"
         component={RemindersScreen}
-        options={{ title: 'Reminders & System' }}
+        options={{ title: 'Alerts' }}
       />
     </Tab.Navigator>
   );

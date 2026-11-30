@@ -235,6 +235,250 @@ function createAdminRouter(dbProvider = getDbClient) {
     }
   });
 
+  // List blood swaps between blood banks (Zero-login)
+  router.get(
+    '/swaps',
+    [
+      query('bankId').optional().isInt({ min: 1 }).toInt(),
+      query('limit').optional().isInt({ min: 1, max: 200 }).toInt(),
+    ],
+    handleValidation,
+    async (req, res, next) => {
+      try {
+        const db = dbProvider();
+        const bankId = req.query.bankId;
+        const limit = req.query.limit || 50;
+
+        const args = [];
+        let where = '';
+        if (bankId) {
+          where = 'WHERE s.from_bank_id = ? OR s.to_bank_id = ?';
+          args.push(bankId, bankId);
+        }
+        args.push(limit);
+
+        const swapsRes = await db.execute({
+          sql: `
+            SELECT
+              s.swap_id,
+              s.from_bank_id,
+              fb.name AS from_bank_name,
+              fb.city AS from_city,
+              s.to_bank_id,
+              tb.name AS to_bank_name,
+              tb.city AS to_city,
+              s.give_blood_group,
+              s.give_units,
+              s.receive_blood_group,
+              s.receive_units,
+              s.swap_type,
+              s.notes,
+              s.status,
+              s.created_at
+            FROM blood_swaps s
+            INNER JOIN blood_banks fb ON s.from_bank_id = fb.bank_id
+            INNER JOIN blood_banks tb ON s.to_bank_id = tb.bank_id
+            ${where}
+            ORDER BY s.swap_id DESC
+            LIMIT ?
+          `,
+          args,
+        });
+
+        res.json({
+          count: swapsRes.rows.length,
+          swaps: swapsRes.rows.map((r) => ({
+            swap_id: Number(r.swap_id),
+            from_bank_id: Number(r.from_bank_id),
+            from_bank_name: r.from_bank_name,
+            from_city: r.from_city,
+            to_bank_id: Number(r.to_bank_id),
+            to_bank_name: r.to_bank_name,
+            to_city: r.to_city,
+            give_blood_group: r.give_blood_group,
+            give_units: Number(r.give_units),
+            receive_blood_group: r.receive_blood_group || null,
+            receive_units: Number(r.receive_units || 0),
+            swap_type: r.swap_type,
+            notes: r.notes || '',
+            status: r.status,
+            created_at: r.created_at,
+          })),
+        });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // Execute an atomic blood swap or transfer between two blood banks (Zero-login)
+  router.post(
+    '/swaps',
+    [
+      body('fromBankId').isInt({ min: 1 }).toInt(),
+      body('toBankId').isInt({ min: 1 }).toInt(),
+      body('giveBloodGroup').isString().custom((val) => BLOOD_GROUPS.includes(val)),
+      body('giveUnits').isInt({ min: 1, max: 5000 }).toInt(),
+      body('receiveBloodGroup')
+        .optional({ values: 'falsy' })
+        .isString()
+        .custom((val) => BLOOD_GROUPS.includes(val)),
+      body('receiveUnits').optional().isInt({ min: 0, max: 5000 }).toInt(),
+      body('notes').optional().isString().trim().isLength({ max: 240 }),
+    ],
+    handleValidation,
+    async (req, res, next) => {
+      try {
+        const db = dbProvider();
+        const {
+          fromBankId,
+          toBankId,
+          giveBloodGroup,
+          giveUnits,
+          receiveBloodGroup,
+          receiveUnits = 0,
+          notes = '',
+        } = req.body;
+
+        if (fromBankId === toBankId) {
+          return res.status(400).json({ error: 'Source and target blood banks must be different.' });
+        }
+        if (receiveUnits > 0 && !receiveBloodGroup) {
+          return res.status(400).json({ error: 'Select a blood group to receive for mutual swaps.' });
+        }
+
+        const banksRes = await db.execute({
+          sql: 'SELECT bank_id, name, city FROM blood_banks WHERE bank_id IN (?, ?)',
+          args: [fromBankId, toBankId],
+        });
+        if (banksRes.rows.length < 2) {
+          return res.status(404).json({ error: 'One or both blood banks were not found.' });
+        }
+
+        const fromGiveRes = await db.execute({
+          sql: 'SELECT available_units FROM inventory WHERE bank_id = ? AND blood_group = ?',
+          args: [fromBankId, giveBloodGroup],
+        });
+        const fromAvailable = Number(fromGiveRes.rows[0]?.available_units || 0);
+        if (fromAvailable < giveUnits) {
+          return res.status(400).json({
+            error: `Insufficient ${giveBloodGroup} stock at source bank (${fromAvailable} available, ${giveUnits} requested).`,
+          });
+        }
+
+        if (receiveUnits > 0) {
+          const toReceiveRes = await db.execute({
+            sql: 'SELECT available_units FROM inventory WHERE bank_id = ? AND blood_group = ?',
+            args: [toBankId, receiveBloodGroup],
+          });
+          const toAvailable = Number(toReceiveRes.rows[0]?.available_units || 0);
+          if (toAvailable < receiveUnits) {
+            return res.status(400).json({
+              error: `Insufficient ${receiveBloodGroup} stock at partner bank (${toAvailable} available, ${receiveUnits} requested).`,
+            });
+          }
+        }
+
+        const nowIso = new Date().toISOString();
+        const swapType = receiveUnits > 0 ? 'swap' : 'transfer';
+        const batch = [
+          {
+            sql: `UPDATE inventory
+                  SET available_units = available_units - ?, last_update_timestamp = ?
+                  WHERE bank_id = ? AND blood_group = ?`,
+            args: [giveUnits, nowIso, fromBankId, giveBloodGroup],
+          },
+          {
+            sql: `INSERT INTO inventory (bank_id, blood_group, available_units, last_update_timestamp)
+                  VALUES (?, ?, ?, ?)
+                  ON CONFLICT(bank_id, blood_group) DO UPDATE SET
+                    available_units = available_units + excluded.available_units,
+                    last_update_timestamp = excluded.last_update_timestamp`,
+            args: [toBankId, giveBloodGroup, giveUnits, nowIso],
+          },
+        ];
+
+        if (receiveUnits > 0) {
+          batch.push(
+            {
+              sql: `UPDATE inventory
+                    SET available_units = available_units - ?, last_update_timestamp = ?
+                    WHERE bank_id = ? AND blood_group = ?`,
+              args: [receiveUnits, nowIso, toBankId, receiveBloodGroup],
+            },
+            {
+              sql: `INSERT INTO inventory (bank_id, blood_group, available_units, last_update_timestamp)
+                    VALUES (?, ?, ?, ?)
+                    ON CONFLICT(bank_id, blood_group) DO UPDATE SET
+                      available_units = available_units + excluded.available_units,
+                      last_update_timestamp = excluded.last_update_timestamp`,
+              args: [fromBankId, receiveBloodGroup, receiveUnits, nowIso],
+            }
+          );
+        }
+
+        batch.push({
+          sql: `INSERT INTO blood_swaps
+                (from_bank_id, to_bank_id, give_blood_group, give_units, receive_blood_group, receive_units, swap_type, notes, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?)`,
+          args: [
+            fromBankId,
+            toBankId,
+            giveBloodGroup,
+            giveUnits,
+            receiveUnits > 0 ? receiveBloodGroup : null,
+            receiveUnits,
+            swapType,
+            notes,
+            nowIso,
+          ],
+        });
+
+        await db.batch(batch, 'write');
+
+        const latestRes = await db.execute({
+          sql: `
+            SELECT
+              s.*,
+              fb.name AS from_bank_name,
+              fb.city AS from_city,
+              tb.name AS to_bank_name,
+              tb.city AS to_city
+            FROM blood_swaps s
+            INNER JOIN blood_banks fb ON s.from_bank_id = fb.bank_id
+            INNER JOIN blood_banks tb ON s.to_bank_id = tb.bank_id
+            ORDER BY s.swap_id DESC
+            LIMIT 1
+          `,
+        });
+
+        const row = latestRes.rows[0];
+        return res.status(201).json({
+          message: swapType === 'swap' ? 'Blood swap completed successfully' : 'Blood transfer completed successfully',
+          swap: {
+            swap_id: Number(row.swap_id),
+            from_bank_id: Number(row.from_bank_id),
+            from_bank_name: row.from_bank_name,
+            from_city: row.from_city,
+            to_bank_id: Number(row.to_bank_id),
+            to_bank_name: row.to_bank_name,
+            to_city: row.to_city,
+            give_blood_group: row.give_blood_group,
+            give_units: Number(row.give_units),
+            receive_blood_group: row.receive_blood_group || null,
+            receive_units: Number(row.receive_units || 0),
+            swap_type: row.swap_type,
+            notes: row.notes || '',
+            status: row.status,
+            created_at: row.created_at,
+          },
+        });
+      } catch (err) {
+        return next(err);
+      }
+    }
+  );
+
   return router;
 }
 

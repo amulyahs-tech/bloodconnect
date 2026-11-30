@@ -6,6 +6,7 @@ import { BLOOD_GROUPS } from '../constants/theme';
 const API_URL_STORAGE_KEY = 'bloodconnect_api_base_url';
 const LOCAL_INVENTORY_KEY = 'bloodconnect_local_inventory_v1';
 const LOCAL_REMINDERS_KEY = 'bloodconnect_local_reminders_v1';
+const LOCAL_SWAPS_KEY = 'bloodconnect_local_swaps_v1';
 
 export function getDefaultApiUrl() {
   if (process.env.EXPO_PUBLIC_API_URL) {
@@ -395,5 +396,144 @@ export async function triggerReminderCheck() {
       remindersProcessed: newEntries.length,
       smtpConfigured: false,
     };
+  }
+}
+
+async function getLocalSwaps() {
+  try {
+    const raw = await AsyncStorage.getItem(LOCAL_SWAPS_KEY);
+    if (raw) return JSON.parse(raw);
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
+async function saveLocalSwaps(swaps) {
+  try {
+    await AsyncStorage.setItem(LOCAL_SWAPS_KEY, JSON.stringify(swaps));
+  } catch {
+    // ignore
+  }
+}
+
+export async function fetchSwaps(limit = 30) {
+  try {
+    return await fetchJson(`/swaps?limit=${limit}`);
+  } catch {
+    lastSourceMode = 'offline';
+    const swaps = await getLocalSwaps();
+    return { count: swaps.length, swaps };
+  }
+}
+
+export async function executeBloodSwap({
+  fromBankId,
+  toBankId,
+  giveBloodGroup,
+  giveUnits,
+  receiveBloodGroup = null,
+  receiveUnits = 0,
+  notes = '',
+}) {
+  try {
+    return await fetchJson('/swaps', {
+      method: 'POST',
+      body: JSON.stringify({
+        fromBankId: Number(fromBankId),
+        toBankId: Number(toBankId),
+        giveBloodGroup,
+        giveUnits: Number(giveUnits),
+        receiveBloodGroup: Number(receiveUnits) > 0 ? receiveBloodGroup : null,
+        receiveUnits: Number(receiveUnits) || 0,
+        notes,
+      }),
+    }, 5000);
+  } catch (err) {
+    if (err.message && !err.message.includes('Network') && !err.message.includes('AbortError') && !err.message.includes('fetch')) {
+      throw err;
+    }
+    lastSourceMode = 'offline';
+    const fromId = Number(fromBankId);
+    const toId = Number(toBankId);
+    const gUnits = Number(giveUnits);
+    const rUnits = Number(receiveUnits) || 0;
+
+    if (fromId === toId) throw new Error('Source and partner blood banks must be different.');
+
+    const fromBank = seedData.banks.find((b) => b.bank_id === fromId);
+    const toBank = seedData.banks.find((b) => b.bank_id === toId);
+    if (!fromBank || !toBank) throw new Error('Blood bank not found.');
+
+    const inv = await getLocalInventory();
+    const fromGive = inv.find((i) => i.bank_id === fromId && i.blood_group === giveBloodGroup);
+    const fromAvail = Number(fromGive?.available_units || 0);
+    if (fromAvail < gUnits) {
+      throw new Error(`Insufficient ${giveBloodGroup} stock at ${fromBank.name} (${fromAvail} available).`);
+    }
+
+    if (rUnits > 0) {
+      if (!receiveBloodGroup) throw new Error('Select a blood group to receive.');
+      const toRecv = inv.find((i) => i.bank_id === toId && i.blood_group === receiveBloodGroup);
+      const toAvail = Number(toRecv?.available_units || 0);
+      if (toAvail < rUnits) {
+        throw new Error(`Insufficient ${receiveBloodGroup} stock at ${toBank.name} (${toAvail} available).`);
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const adjust = (list, bankId, group, delta) => {
+      let found = false;
+      const updated = list.map((item) => {
+        if (item.bank_id === bankId && item.blood_group === group) {
+          found = true;
+          return {
+            ...item,
+            available_units: Math.max(0, Number(item.available_units || 0) + delta),
+            last_update_timestamp: nowIso,
+          };
+        }
+        return item;
+      });
+      if (!found && delta > 0) {
+        updated.push({
+          inventory_id: updated.length + 1,
+          bank_id: bankId,
+          blood_group: group,
+          available_units: delta,
+          last_update_timestamp: nowIso,
+        });
+      }
+      return updated;
+    };
+
+    let nextInv = adjust(inv, fromId, giveBloodGroup, -gUnits);
+    nextInv = adjust(nextInv, toId, giveBloodGroup, gUnits);
+    if (rUnits > 0) {
+      nextInv = adjust(nextInv, toId, receiveBloodGroup, -rUnits);
+      nextInv = adjust(nextInv, fromId, receiveBloodGroup, rUnits);
+    }
+    await saveLocalInventory(nextInv);
+
+    const existingSwaps = await getLocalSwaps();
+    const swap = {
+      swap_id: existingSwaps.length + 1,
+      from_bank_id: fromId,
+      from_bank_name: fromBank.name,
+      from_city: fromBank.city,
+      to_bank_id: toId,
+      to_bank_name: toBank.name,
+      to_city: toBank.city,
+      give_blood_group: giveBloodGroup,
+      give_units: gUnits,
+      receive_blood_group: rUnits > 0 ? receiveBloodGroup : null,
+      receive_units: rUnits,
+      swap_type: rUnits > 0 ? 'swap' : 'transfer',
+      notes,
+      status: 'completed',
+      created_at: nowIso,
+    };
+    await saveLocalSwaps([swap, ...existingSwaps].slice(0, 100));
+    return { message: 'Swap completed in local store', swap };
   }
 }

@@ -91,4 +91,51 @@ describe('BloodConnect API (Zero-Login)', () => {
     expect(getFreshnessStatus(twoToFourDays, now).level).toBe('yellow');
     expect(getFreshnessStatus(overFourDays, now).level).toBe('red');
   });
+
+  test('POST /api/swaps atomically swaps blood units between two banks and logs history', async () => {
+    const b1Before = await request(app).get('/api/admin/inventory?bankId=1');
+    const b2Before = await request(app).get('/api/admin/inventory?bankId=2');
+    const b1BPosBefore = b1Before.body.inventory.find((i) => i.blood_group === 'B+').available_units;
+    const b1APosBefore = b1Before.body.inventory.find((i) => i.blood_group === 'A+').available_units;
+    const b2BPosBefore = b2Before.body.inventory.find((i) => i.blood_group === 'B+').available_units;
+    const b2APosBefore = b2Before.body.inventory.find((i) => i.blood_group === 'A+').available_units;
+
+    const swapRes = await request(app)
+      .post('/api/swaps')
+      .send({
+        fromBankId: 1,
+        toBankId: 2,
+        giveBloodGroup: 'B+',
+        giveUnits: 3,
+        receiveBloodGroup: 'A+',
+        receiveUnits: 2,
+        notes: 'Emergency unit exchange',
+      });
+
+    expect(swapRes.status).toBe(201);
+    expect(swapRes.body.swap.swap_type).toBe('swap');
+    expect(swapRes.body.swap.give_units).toBe(3);
+    expect(swapRes.body.swap.receive_units).toBe(2);
+
+    const b1After = await request(app).get('/api/admin/inventory?bankId=1');
+    const b2After = await request(app).get('/api/admin/inventory?bankId=2');
+    expect(b1After.body.inventory.find((i) => i.blood_group === 'B+').available_units).toBe(b1BPosBefore - 3);
+    expect(b1After.body.inventory.find((i) => i.blood_group === 'A+').available_units).toBe(b1APosBefore + 2);
+    expect(b2After.body.inventory.find((i) => i.blood_group === 'B+').available_units).toBe(b2BPosBefore + 3);
+    expect(b2After.body.inventory.find((i) => i.blood_group === 'A+').available_units).toBe(b2APosBefore - 2);
+
+    const badSwap = await request(app)
+      .post('/api/swaps')
+      .send({
+        fromBankId: 1,
+        toBankId: 2,
+        giveBloodGroup: 'O-',
+        giveUnits: 9999,
+      });
+    expect(badSwap.status).toBe(400);
+
+    const listRes = await request(app).get('/api/swaps?limit=5');
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.swaps.length).toBeGreaterThan(0);
+  });
 });
