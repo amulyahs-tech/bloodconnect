@@ -11,7 +11,6 @@ import SearchScreen from './src/screens/SearchScreen';
 import BanksScreen from './src/screens/BanksScreen';
 import BankDetailScreen from './src/screens/BankDetailScreen';
 import SwapScreen from './src/screens/SwapScreen';
-import RemindersScreen from './src/screens/RemindersScreen';
 import { COLORS } from './src/constants/theme';
 
 const Tab = createBottomTabNavigator();
@@ -40,7 +39,6 @@ function MainTabs() {
           if (route.name === 'Find Blood') iconName = focused ? 'water' : 'water-outline';
           else if (route.name === 'Blood Banks') iconName = focused ? 'business' : 'business-outline';
           else if (route.name === 'Swap') iconName = focused ? 'swap-horizontal' : 'swap-horizontal-outline';
-          else if (route.name === 'Reminders') iconName = focused ? 'notifications' : 'notifications-outline';
           return <Ionicons name={iconName} size={size} color={color} />;
         },
       })}
@@ -59,11 +57,6 @@ function MainTabs() {
         name="Swap"
         component={SwapScreen}
         options={{ headerShown: false, title: 'Swap' }}
-      />
-      <Tab.Screen
-        name="Reminders"
-        component={RemindersScreen}
-        options={{ title: 'Alerts' }}
       />
     </Tab.Navigator>
   );

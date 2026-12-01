@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 
 const API_BASE = import.meta.env.VITE_API_BASE || '/api';
+const TOKEN_KEY = 'bloodconnect_admin_jwt';
 
 function getFreshnessInfo(isoTimestamp) {
   if (!isoTimestamp) {
-    return { level: 'red', dot: '🟢'.replace('🟢', '🔴'), label: 'More than 4 days old' };
+    return { level: 'red', dot: '🔴', label: 'More than 4 days old' };
   }
   const ageHours = Math.max(0, (Date.now() - new Date(isoTimestamp).getTime()) / 3600000);
   if (ageHours <= 48) {
@@ -17,6 +18,14 @@ function getFreshnessInfo(isoTimestamp) {
 }
 
 export default function App() {
+  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_KEY) || '');
+  const [adminUser, setAdminUser] = useState(null);
+  const [authChecking, setAuthChecking] = useState(Boolean(localStorage.getItem(TOKEN_KEY)));
+  const [loginUsername, setLoginUsername] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginError, setLoginError] = useState('');
+  const [loggingIn, setLoggingIn] = useState(false);
+
   const [tab, setTab] = useState('inventory');
   const [health, setHealth] = useState(null);
   const [banks, setBanks] = useState([]);
@@ -26,7 +35,7 @@ export default function App() {
   const [savingGroup, setSavingGroup] = useState(null);
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
-  const [reminders, setReminders] = useState({ staleBanks: [], reminders: [] });
+  const [reminders, setReminders] = useState({ staleBanks: [], lowStockAlerts: [], reminders: [] });
   const [searchCity, setSearchCity] = useState('');
   const [searchGroup, setSearchGroup] = useState('ALL');
   const [searchResults, setSearchResults] = useState([]);
@@ -41,14 +50,55 @@ export default function App() {
   const [swapNote, setSwapNote] = useState('');
   const [submittingSwap, setSubmittingSwap] = useState(false);
 
+  const authHeaders = useCallback(
+    (extra = {}) => ({
+      ...extra,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    }),
+    [token]
+  );
+
+  const handleLogout = useCallback(() => {
+    localStorage.removeItem(TOKEN_KEY);
+    setToken('');
+    setAdminUser(null);
+    setBankDetail(null);
+    setStatusMessage('');
+    setErrorMessage('');
+  }, []);
+
+  useEffect(() => {
+    if (!token) {
+      setAuthChecking(false);
+      return;
+    }
+    setAuthChecking(true);
+    fetch(`${API_BASE}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Session expired');
+        const data = await res.json();
+        setAdminUser(data.user);
+        setSelectedBankId(data.user.bank_id || 1);
+      })
+      .catch(() => {
+        handleLogout();
+      })
+      .finally(() => setAuthChecking(false));
+  }, [token, handleLogout]);
+
   const loadOverview = useCallback(async () => {
+    if (!token || !adminUser) return;
     try {
       const [hRes, bRes, rRes, sRes] = await Promise.all([
         fetch(`${API_BASE}/health`),
         fetch(`${API_BASE}/blood-banks`),
-        fetch(`${API_BASE}/admin/reminders?limit=40`),
+        fetch(`${API_BASE}/admin/reminders?limit=40`, { headers: authHeaders() }),
         fetch(`${API_BASE}/swaps?limit=30`),
       ]);
+      if (rRes.status === 401) {
+        handleLogout();
+        return;
+      }
       if (hRes.ok) setHealth(await hRes.json());
       if (bRes.ok) {
         const bJson = await bRes.json();
@@ -63,23 +113,36 @@ export default function App() {
     } catch (err) {
       setErrorMessage(`Could not reach backend API at ${API_BASE}: ${err.message}`);
     }
-  }, []);
+  }, [token, adminUser, authHeaders, handleLogout]);
 
-  const loadBankInventory = useCallback(async (bankId) => {
-    try {
-      const res = await fetch(`${API_BASE}/admin/inventory?bankId=${bankId}`);
-      if (!res.ok) throw new Error('Failed to load bank inventory');
-      const data = await res.json();
-      setBankDetail(data);
-      const nextDraft = {};
-      for (const item of data.inventory || []) {
-        nextDraft[item.blood_group] = String(item.available_units);
+  const loadBankInventory = useCallback(
+    async (bankId) => {
+      if (!token || !adminUser) return;
+      try {
+        const res = await fetch(`${API_BASE}/admin/inventory?bankId=${bankId}`, {
+          headers: authHeaders(),
+        });
+        if (res.status === 401) {
+          handleLogout();
+          return;
+        }
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || 'Failed to load bank inventory');
+        }
+        const data = await res.json();
+        setBankDetail(data);
+        const nextDraft = {};
+        for (const item of data.inventory || []) {
+          nextDraft[item.blood_group] = String(item.available_units);
+        }
+        setDraftUnits(nextDraft);
+      } catch (err) {
+        setErrorMessage(err.message);
       }
-      setDraftUnits(nextDraft);
-    } catch (err) {
-      setErrorMessage(err.message);
-    }
-  }, []);
+    },
+    [token, adminUser, authHeaders, handleLogout]
+  );
 
   const runSearch = useCallback(async () => {
     const params = new URLSearchParams();
@@ -93,31 +156,57 @@ export default function App() {
   }, [searchCity, searchGroup]);
 
   useEffect(() => {
-    loadOverview();
-  }, [loadOverview]);
+    if (adminUser) loadOverview();
+  }, [adminUser, loadOverview]);
 
   useEffect(() => {
-    loadBankInventory(selectedBankId);
-  }, [selectedBankId, loadBankInventory]);
+    if (adminUser) loadBankInventory(selectedBankId);
+  }, [adminUser, selectedBankId, loadBankInventory]);
 
   useEffect(() => {
-    if (tab === 'search') {
+    if (adminUser && tab === 'search') {
       runSearch();
     }
-  }, [tab, runSearch]);
+  }, [adminUser, tab, runSearch]);
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setLoginError('');
+    setLoggingIn(true);
+    try {
+      const res = await fetch(`${API_BASE}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: loginUsername.trim(), password: loginPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Login failed');
+      localStorage.setItem(TOKEN_KEY, data.token);
+      setToken(data.token);
+      setAdminUser(data.user);
+      setSelectedBankId(data.user.bank_id || 1);
+      setLoginPassword('');
+    } catch (err) {
+      setLoginError(err.message);
+    } finally {
+      setLoggingIn(false);
+    }
+  };
 
   const handleSaveUnits = async (bloodGroup) => {
     const units = parseInt(draftUnits[bloodGroup] || '0', 10);
     if (Number.isNaN(units) || units < 0) return;
     setSavingGroup(bloodGroup);
     setStatusMessage('');
+    setErrorMessage('');
     try {
       const res = await fetch(`${API_BASE}/admin/inventory/${encodeURIComponent(bloodGroup)}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ bankId: Number(selectedBankId), available_units: units }),
       });
-      if (!res.ok) throw new Error('Failed to update inventory');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to update inventory');
       setStatusMessage(`Updated ${bloodGroup} to ${units} units for ${bankDetail?.bank?.name}.`);
       await Promise.all([loadBankInventory(selectedBankId), loadOverview()]);
     } catch (err) {
@@ -127,17 +216,24 @@ export default function App() {
     }
   };
 
-  const handleTriggerReminders = async () => {
+  const handleTriggerReminders = async (targetBankId = null) => {
     setTriggeringReminders(true);
     setStatusMessage('');
+    setErrorMessage('');
     try {
-      const res = await fetch(`${API_BASE}/internal/send-reminders`, {
+      const res = await fetch(`${API_BASE}/admin/send-reminders`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({
+          ...(targetBankId ? { bankId: Number(targetBankId) } : {}),
+          includeLowStock: true,
+        }),
       });
       const data = await res.json();
-      setStatusMessage(`Processed ${data.remindersProcessed} stale inventory reminder(s).`);
+      if (!res.ok) throw new Error(data.error || 'Failed to send stock alert reminders');
+      setStatusMessage(
+        `Sent ${data.remindersProcessed} stock alert reminder(s) (${data.staleCount} stale banks, ${data.lowStockCount} low-stock entries).`
+      );
       await loadOverview();
     } catch (err) {
       setErrorMessage(err.message);
@@ -176,12 +272,72 @@ export default function App() {
     }
   };
 
+  if (authChecking) {
+    return (
+      <div className="login-wrap">
+        <div className="login-card">
+          <h1>BloodConnect Admin</h1>
+          <p>Verifying session...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!token || !adminUser) {
+    return (
+      <div className="login-wrap">
+        <form className="login-card" onSubmit={handleLogin}>
+          <h1>BloodConnect Admin Login</h1>
+          <p>Sign in to manage blood bank inventory and send stock alert reminders.</p>
+
+          {loginError && <div className="alert alert-warning">{loginError}</div>}
+
+          <label className="field-label">Username</label>
+          <input
+            type="text"
+            placeholder="admin or bank1"
+            value={loginUsername}
+            onChange={(e) => setLoginUsername(e.target.value)}
+            required
+          />
+
+          <label className="field-label">Password</label>
+          <input
+            type="password"
+            placeholder="Enter password"
+            value={loginPassword}
+            onChange={(e) => setLoginPassword(e.target.value)}
+            required
+          />
+
+          <button className="btn login-btn" type="submit" disabled={loggingIn}>
+            {loggingIn ? 'Signing in...' : 'Sign In'}
+          </button>
+
+          <div className="login-hint">
+            <div><strong>Network Admin:</strong> <code>admin</code> / <code>bloodconnect123</code></div>
+            <div><strong>Bank Staff:</strong> <code>bank1</code>..<code>bank75</code> / <code>staff123</code></div>
+          </div>
+
+          <a href="/app" className="mobile-link">
+            Open Zero-Login Public Mobile App (/app) →
+          </a>
+        </form>
+      </div>
+    );
+  }
+
+  const isSuperAdmin = adminUser.role === 'super_admin';
+
   return (
     <div className="layout">
       <header className="topbar">
         <div className="brand">
           <h1>BloodConnect Admin Dashboard</h1>
-          <p>Zero-Login Inventory Management, City Search & Reminder Monitor</p>
+          <p>
+            Signed in as <strong>{adminUser.username}</strong> (
+            {isSuperAdmin ? 'Network Super Admin' : `${adminUser.bank_name} Staff`})
+          </p>
         </div>
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
           <a
@@ -189,9 +345,11 @@ export default function App() {
             className="btn"
             style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}
           >
-            Open Mobile App Link (/app)
+            Open Mobile App (/app)
           </a>
-          <span className="badge">Zero-Login Mode Active</span>
+          <button className="btn btn-secondary" onClick={handleLogout}>
+            Sign Out
+          </button>
         </div>
       </header>
 
@@ -209,11 +367,11 @@ export default function App() {
         </div>
         <div className="stat-card">
           <div className="stat-value">{reminders?.staleBanks?.length ?? 0}</div>
-          <div className="stat-label">Stale Banks (24h+ old)</div>
+          <div className="stat-label">Stale Banks (48h+ old)</div>
         </div>
         <div className="stat-card">
-          <div className="stat-value">{reminders?.reminders?.length ?? 0}</div>
-          <div className="stat-label">Recent Reminder Logs</div>
+          <div className="stat-value">{reminders?.lowStockAlerts?.length ?? 0}</div>
+          <div className="stat-label">Low / Empty Stock Alerts</div>
         </div>
       </section>
 
@@ -228,21 +386,25 @@ export default function App() {
         <button className={`tab-btn ${tab === 'inventory' ? 'active' : ''}`} onClick={() => setTab('inventory')}>
           Manage Bank Stock
         </button>
+        <button className={`tab-btn ${tab === 'reminders' ? 'active' : ''}`} onClick={() => setTab('reminders')}>
+          Stock Alerts &amp; Reminders
+        </button>
         <button className={`tab-btn ${tab === 'swaps' ? 'active' : ''}`} onClick={() => setTab('swaps')}>
           Blood Swaps ({swaps.length})
         </button>
         <button className={`tab-btn ${tab === 'search' ? 'active' : ''}`} onClick={() => setTab('search')}>
           Public Search Preview
         </button>
-        <button className={`tab-btn ${tab === 'reminders' ? 'active' : ''}`} onClick={() => setTab('reminders')}>
-          Reminders & Stale Banks
-        </button>
       </nav>
 
       {tab === 'inventory' && (
         <section className="card">
           <div className="controls-row">
-            <select value={selectedBankId} onChange={(e) => setSelectedBankId(Number(e.target.value))}>
+            <select
+              value={selectedBankId}
+              disabled={!isSuperAdmin}
+              onChange={(e) => setSelectedBankId(Number(e.target.value))}
+            >
               {banks.map((b) => (
                 <option key={b.bank_id} value={b.bank_id}>
                   {b.name} — {b.city} ({b.total_units} units)
@@ -295,6 +457,91 @@ export default function App() {
                 </div>
               );
             })}
+          </div>
+        </section>
+      )}
+
+      {tab === 'reminders' && (
+        <section className="card">
+          <div className="controls-row" style={{ justifyContent: 'space-between' }}>
+            <div>
+              <h2 style={{ margin: 0, fontSize: 18 }}>Stock Alert Reminders</h2>
+              <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
+                Send email/log reminders to blood banks with stale updates (48h+) or low blood units (≤ 4 units).
+              </p>
+            </div>
+            <button
+              className="btn"
+              disabled={triggeringReminders}
+              onClick={() => handleTriggerReminders(isSuperAdmin ? null : adminUser.bank_id)}
+            >
+              {triggeringReminders ? 'Sending...' : 'Send Stock Alert Reminders Now'}
+            </button>
+          </div>
+
+          <h3 style={{ fontSize: 15, marginTop: 18 }}>
+            Low &amp; Out-of-Stock Alerts ({reminders.lowStockAlerts?.length || 0})
+          </h3>
+          <div className="table-wrap" style={{ marginBottom: 20 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>Blood Bank</th>
+                  <th>City</th>
+                  <th>Blood Group</th>
+                  <th>Units Left</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(reminders.lowStockAlerts || []).slice(0, 25).map((a) => (
+                  <tr key={`${a.bank_id}-${a.blood_group}`}>
+                    <td>{a.bank_name}</td>
+                    <td>{a.city}</td>
+                    <td><span className="group-pill">{a.blood_group}</span></td>
+                    <td><strong>{a.available_units}</strong></td>
+                    <td>
+                      <button
+                        className="btn btn-secondary"
+                        style={{ height: 32, padding: '0 10px', fontSize: 12 }}
+                        disabled={triggeringReminders}
+                        onClick={() => handleTriggerReminders(a.bank_id)}
+                      >
+                        Send Alert
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <h3 style={{ fontSize: 15 }}>Reminder Dispatch History ({reminders.reminders?.length || 0})</h3>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Bank</th>
+                  <th>City</th>
+                  <th>Email</th>
+                  <th>Status</th>
+                  <th>Message</th>
+                  <th>Sent At</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(reminders.reminders || []).map((log) => (
+                  <tr key={log.reminder_id}>
+                    <td>{log.bank_name}</td>
+                    <td>{log.city}</td>
+                    <td>{log.email}</td>
+                    <td>{log.status}</td>
+                    <td>{log.message}</td>
+                    <td>{new Date(log.sent_at).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </section>
       )}
@@ -411,86 +658,43 @@ export default function App() {
             Displays recorded inventory only. Confirm physical availability directly with the blood bank.
           </div>
           <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Blood Bank</th>
-                <th>City</th>
-                <th>Group</th>
-                <th>Units</th>
-                <th>Freshness</th>
-                <th>Phone</th>
-                <th>Last Updated</th>
-              </tr>
-            </thead>
-            <tbody>
-              {searchResults.slice(0, 60).map((r) => {
-                const fresh = getFreshnessInfo(r.last_update_timestamp);
-                return (
-                  <tr key={`${r.bank_id}-${r.blood_group}`}>
-                    <td>{r.bank_name}</td>
-                    <td>{r.city}</td>
-                    <td>
-                      <span className="group-pill">{r.blood_group}</span>
-                    </td>
-                    <td>
-                      <strong>{r.available_units}</strong>
-                    </td>
-                    <td>
-                      <span className={`fresh-pill fresh-${fresh.level}`}>
-                        {fresh.dot} {fresh.label}
-                      </span>
-                    </td>
-                    <td>{r.phone}</td>
-                    <td>{new Date(r.last_update_timestamp).toLocaleString()}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          </div>
-        </section>
-      )}
-
-      {tab === 'reminders' && (
-        <section className="card">
-          <div className="controls-row" style={{ justifyContent: 'space-between' }}>
-            <div>
-              <h2 style={{ margin: 0, fontSize: 18 }}>Stale Inventory Reminders</h2>
-              <p style={{ margin: '4px 0 0', fontSize: 13, color: '#64748b' }}>
-                Scheduled via node-cron and dispatched via Nodemailer SMTP (or simulated if SMTP is unconfigured).
-              </p>
-            </div>
-            <button className="btn btn-secondary" disabled={triggeringReminders} onClick={handleTriggerReminders}>
-              {triggeringReminders ? 'Processing...' : 'Run Reminder Check Now'}
-            </button>
-          </div>
-
-          <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Bank</th>
-                <th>City</th>
-                <th>Email</th>
-                <th>Status</th>
-                <th>Message</th>
-                <th>Sent At</th>
-              </tr>
-            </thead>
-            <tbody>
-              {(reminders.reminders || []).map((log) => (
-                <tr key={log.reminder_id}>
-                  <td>{log.bank_name}</td>
-                  <td>{log.city}</td>
-                  <td>{log.email}</td>
-                  <td>{log.status}</td>
-                  <td>{log.message}</td>
-                  <td>{new Date(log.sent_at).toLocaleString()}</td>
+            <table>
+              <thead>
+                <tr>
+                  <th>Blood Bank</th>
+                  <th>City</th>
+                  <th>Group</th>
+                  <th>Units</th>
+                  <th>Freshness</th>
+                  <th>Phone</th>
+                  <th>Last Updated</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {searchResults.slice(0, 60).map((r) => {
+                  const fresh = getFreshnessInfo(r.last_update_timestamp);
+                  return (
+                    <tr key={`${r.bank_id}-${r.blood_group}`}>
+                      <td>{r.bank_name}</td>
+                      <td>{r.city}</td>
+                      <td>
+                        <span className="group-pill">{r.blood_group}</span>
+                      </td>
+                      <td>
+                        <strong>{r.available_units}</strong>
+                      </td>
+                      <td>
+                        <span className={`fresh-pill fresh-${fresh.level}`}>
+                          {fresh.dot} {fresh.label}
+                        </span>
+                      </td>
+                      <td>{r.phone}</td>
+                      <td>{new Date(r.last_update_timestamp).toLocaleString()}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </section>
       )}

@@ -4,6 +4,7 @@ const express = require('express');
 const cors = require('cors');
 const { getDbClient } = require('./db/client');
 const { createPublicRouter } = require('./routes/publicRoutes');
+const { createAuthRouter } = require('./routes/authRoutes');
 const { createAdminRouter } = require('./routes/adminRoutes');
 
 function createApp(dbProvider = getDbClient) {
@@ -37,6 +38,7 @@ function createApp(dbProvider = getDbClient) {
   });
 
   app.use('/api', createPublicRouter(dbProvider));
+  app.use('/api', createAuthRouter(dbProvider));
   app.use('/api', createAdminRouter(dbProvider));
 
   const mobileWebDist = path.resolve(__dirname, '../../mobile/dist');

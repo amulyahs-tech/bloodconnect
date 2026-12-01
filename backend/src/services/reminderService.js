@@ -59,21 +59,102 @@ async function findStaleBanks(db = getDbClient(), staleHoursThreshold = Number(p
   return staleBanks;
 }
 
+async function findLowStockAlerts(db = getDbClient(), lowUnitsThreshold = Number(process.env.LOW_UNITS_THRESHOLD || 4), bankId = null) {
+  const args = [lowUnitsThreshold];
+  let bankWhere = '';
+  if (bankId) {
+    bankWhere = 'AND b.bank_id = ?';
+    args.push(Number(bankId));
+  }
+
+  const res = await db.execute({
+    sql: `
+      SELECT
+        b.bank_id,
+        b.name AS bank_name,
+        b.city,
+        b.email,
+        b.phone,
+        i.blood_group,
+        i.available_units,
+        i.last_update_timestamp
+      FROM inventory i
+      INNER JOIN blood_banks b ON i.bank_id = b.bank_id
+      WHERE i.available_units <= ? ${bankWhere}
+      ORDER BY i.available_units ASC, b.name ASC
+    `,
+    args,
+  });
+
+  return res.rows.map((r) => ({
+    bank_id: Number(r.bank_id),
+    bank_name: r.bank_name,
+    city: r.city,
+    email: r.email,
+    phone: r.phone,
+    blood_group: r.blood_group,
+    available_units: Number(r.available_units),
+    last_update_timestamp: r.last_update_timestamp,
+  }));
+}
+
 async function processReminders(db = getDbClient(), options = {}) {
   const threshold = Number(options.staleHoursThreshold ?? process.env.STALE_HOURS_THRESHOLD ?? 24);
-  const staleBanks = await findStaleBanks(db, threshold);
+  const lowUnitsThreshold = Number(options.lowUnitsThreshold ?? process.env.LOW_UNITS_THRESHOLD ?? 4);
+  const targetBankId = options.bankId ? Number(options.bankId) : null;
+
+  let staleBanks = await findStaleBanks(db, threshold);
+  if (targetBankId) {
+    staleBanks = staleBanks.filter((b) => b.bank_id === targetBankId);
+  }
+
+  const lowStockRows = await findLowStockAlerts(db, lowUnitsThreshold, targetBankId);
+  const lowByBank = new Map();
+  for (const row of lowStockRows) {
+    if (!lowByBank.has(row.bank_id)) {
+      lowByBank.set(row.bank_id, []);
+    }
+    lowByBank.get(row.bank_id).push(`${row.blood_group}:${row.available_units}`);
+  }
+
+  // Also include banks that only have low-stock alerts if includeLowStock is enabled
+  const targetsById = new Map(staleBanks.map((b) => [b.bank_id, b]));
+  if (options.includeLowStock !== false) {
+    for (const row of lowStockRows) {
+      if (!targetsById.has(row.bank_id)) {
+        targetsById.set(row.bank_id, {
+          bank_id: row.bank_id,
+          name: row.bank_name,
+          city: row.city,
+          email: row.email,
+          phone: row.phone,
+          latest_update: row.last_update_timestamp,
+          stale_hours: 0,
+        });
+      }
+    }
+  }
+
+  const targets = Array.from(targetsById.values());
   const transporter = options.transporter !== undefined ? options.transporter : createMailTransporter();
   const fromAddress = process.env.SMTP_FROM || 'BloodConnect Alerts <alerts@bloodconnect.app>';
   const nowIso = new Date().toISOString();
 
   const processed = [];
 
-  for (const bank of staleBanks) {
-    const subject = `[BloodConnect] Inventory Update Reminder — ${bank.name}`;
-    const body = `Hello ${bank.name} team,\n\nYour recorded blood stock inventory in ${bank.city} has not been updated for ${bank.stale_hours} hours (last update: ${bank.latest_update || 'Never'}).\n\nPlease open the BloodConnect app or Admin Dashboard (no login required) and update your current blood unit counts.\n\nThank you,\nBloodConnect Network`;
+  for (const bank of targets) {
+    const lowGroups = lowByBank.get(bank.bank_id) || [];
+    const lowNote = lowGroups.length > 0 ? ` Low/empty stock: ${lowGroups.join(', ')}.` : '';
+    const reason =
+      bank.stale_hours >= threshold
+        ? `stale for ${bank.stale_hours}h${lowNote}`
+        : `low stock alert (${lowGroups.join(', ')})`;
+
+    const subject = `[BloodConnect] Stock Alert & Update Reminder — ${bank.name}`;
+    const body = `Hello ${bank.name} team,\n\nStock alert summary for your blood bank in ${bank.city}: ${reason}.\n\nPlease sign in to the BloodConnect Admin Dashboard to review and update your current blood unit counts.\n\nThank you,\nBloodConnect Network`;
 
     let status = 'simulated';
-    let message = `Simulated email reminder queued (SMTP not configured) — stale for ${bank.stale_hours}h`;
+    let message = `Stock alert reminder queued (${reason})`;
 
     if (transporter) {
       try {
@@ -84,7 +165,7 @@ async function processReminders(db = getDbClient(), options = {}) {
           text: body,
         });
         status = 'sent';
-        message = `Reminder email sent to ${bank.email} — stale for ${bank.stale_hours}h`;
+        message = `Stock alert email sent to ${bank.email} (${reason})`;
       } catch (err) {
         status = 'failed';
         message = `SMTP error for ${bank.email}: ${err.message}`;
@@ -103,6 +184,7 @@ async function processReminders(db = getDbClient(), options = {}) {
       city: bank.city,
       email: bank.email,
       stale_hours: bank.stale_hours,
+      low_stock_groups: lowGroups,
       status,
       message,
       sent_at: nowIso,
@@ -112,7 +194,9 @@ async function processReminders(db = getDbClient(), options = {}) {
   return {
     checkedAt: nowIso,
     thresholdHours: threshold,
+    lowUnitsThreshold,
     staleCount: staleBanks.length,
+    lowStockCount: lowStockRows.length,
     remindersProcessed: processed.length,
     smtpConfigured: Boolean(transporter),
     results: processed,
@@ -155,6 +239,7 @@ function stopReminderScheduler() {
 
 module.exports = {
   findStaleBanks,
+  findLowStockAlerts,
   processReminders,
   startReminderScheduler,
   stopReminderScheduler,

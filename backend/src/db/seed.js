@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const bcrypt = require('bcryptjs');
 const { parse } = require('csv-parse/sync');
 const { getDbClient } = require('./client');
 const { initSchema } = require('./schema');
@@ -36,16 +37,57 @@ function resolveCsvPaths(dataDir) {
   throw new Error('Could not locate blood_banks_cleaned.csv and blood_stock.csv');
 }
 
+async function seedAdminCredentials(db = getDbClient(), options = {}) {
+  const countRes = await db.execute('SELECT COUNT(*) AS total FROM admin_credentials');
+  const existingAdmins = Number(countRes.rows[0]?.total || 0);
+  if (existingAdmins > 0 && !options.force) {
+    return { seededAdmins: false, count: existingAdmins };
+  }
+
+  if (options.force) {
+    await db.execute('DELETE FROM admin_credentials');
+  }
+
+  const banksRes = await db.execute('SELECT bank_id FROM blood_banks ORDER BY bank_id ASC');
+  if (banksRes.rows.length === 0) {
+    return { seededAdmins: false, count: 0 };
+  }
+
+  const adminPass = process.env.ADMIN_DEFAULT_PASSWORD || 'bloodconnect123';
+  const staffPass = process.env.STAFF_DEFAULT_PASSWORD || 'staff123';
+  const adminHash = bcrypt.hashSync(adminPass, 10);
+  const staffHash = bcrypt.hashSync(staffPass, 10);
+
+  const firstBankId = Number(banksRes.rows[0].bank_id);
+  const statements = [
+    {
+      sql: `INSERT OR IGNORE INTO admin_credentials (bank_id, username, password_hash, role)
+            VALUES (?, ?, ?, ?)`,
+      args: [firstBankId, 'admin', adminHash, 'super_admin'],
+    },
+    ...banksRes.rows.map((r) => ({
+      sql: `INSERT OR IGNORE INTO admin_credentials (bank_id, username, password_hash, role)
+            VALUES (?, ?, ?, ?)`,
+      args: [Number(r.bank_id), `bank${Number(r.bank_id)}`, staffHash, 'staff'],
+    })),
+  ];
+
+  await db.batch(statements, 'write');
+  return { seededAdmins: true, count: statements.length };
+}
+
 async function seedDatabase(db = getDbClient(), options = {}) {
   await initSchema(db);
 
   const countRes = await db.execute('SELECT COUNT(*) AS total FROM blood_banks');
   const existingCount = Number(countRes.rows[0]?.total || 0);
   if (existingCount > 0 && !options.force) {
+    await seedAdminCredentials(db);
     return { seeded: false, banksCount: existingCount };
   }
 
   if (options.force) {
+    await db.execute('DELETE FROM admin_credentials');
     await db.execute('DELETE FROM reminder_logs');
     await db.execute('DELETE FROM inventory');
     await db.execute('DELETE FROM blood_banks');
@@ -87,11 +129,13 @@ async function seedDatabase(db = getDbClient(), options = {}) {
 
   await db.batch(bankStatements, 'write');
   await db.batch(stockStatements, 'write');
+  const adminResult = await seedAdminCredentials(db, options);
 
   return {
     seeded: true,
     banksCount: bankRows.length,
     inventoryCount: stockRows.length,
+    adminsCount: adminResult.count,
   };
 }
 

@@ -2,8 +2,9 @@ const express = require('express');
 const { body, param, query, validationResult } = require('express-validator');
 const { getDbClient } = require('../db/client');
 const { BLOOD_GROUPS } = require('../db/schema');
-const { findStaleBanks, processReminders } = require('../services/reminderService');
+const { findLowStockAlerts, findStaleBanks, processReminders } = require('../services/reminderService');
 const { getFreshnessStatus } = require('../utils/freshness');
+const { requireAdminAuth } = require('../middleware/auth');
 
 function handleValidation(req, res, next) {
   const errors = validationResult(req);
@@ -16,15 +17,23 @@ function handleValidation(req, res, next) {
 function createAdminRouter(dbProvider = getDbClient) {
   const router = express.Router();
 
-  // Zero-login convenience: return bank list or selected bank inventory without requiring JWT
+  // Protected admin inventory view (staff restricted to own bank; super_admin can inspect any bank)
   router.get(
     '/admin/inventory',
+    requireAdminAuth,
     [query('bankId').optional().isInt({ min: 1 }).toInt()],
     handleValidation,
     async (req, res, next) => {
       try {
         const db = dbProvider();
-        const bankId = req.query.bankId || 1;
+        const isSuperAdmin = req.adminUser.role === 'super_admin';
+        const requestedBankId = req.query.bankId || req.adminUser.bank_id;
+
+        if (!isSuperAdmin && Number(requestedBankId) !== Number(req.adminUser.bank_id)) {
+          return res.status(403).json({ error: 'Access denied: staff can only view their own blood bank inventory.' });
+        }
+
+        const bankId = isSuperAdmin ? requestedBankId : req.adminUser.bank_id;
 
         const bankRes = await db.execute({
           sql: 'SELECT * FROM blood_banks WHERE bank_id = ?',
@@ -58,7 +67,7 @@ function createAdminRouter(dbProvider = getDbClient) {
 
         const b = bankRes.rows[0];
         return res.json({
-          mode: 'zero-login',
+          mode: 'jwt-protected',
           bank: {
             bank_id: Number(b.bank_id),
             name: b.name,
@@ -76,9 +85,10 @@ function createAdminRouter(dbProvider = getDbClient) {
     }
   );
 
-  // Zero-login inventory update for any selected bank
+  // Protected inventory update (staff restricted to own bank; super_admin can update any bank)
   router.put(
     '/admin/inventory/:bloodGroup',
+    requireAdminAuth,
     [
       param('bloodGroup')
         .isString()
@@ -94,6 +104,10 @@ function createAdminRouter(dbProvider = getDbClient) {
         const bankId = req.body.bankId;
         const availableUnits = req.body.available_units;
         const nowIso = new Date().toISOString();
+
+        if (req.adminUser.role !== 'super_admin' && Number(bankId) !== Number(req.adminUser.bank_id)) {
+          return res.status(403).json({ error: 'Access denied: staff can only modify their own blood bank stock.' });
+        }
 
         const bankCheck = await db.execute({
           sql: 'SELECT bank_id, name FROM blood_banks WHERE bank_id = ?',
@@ -148,9 +162,10 @@ function createAdminRouter(dbProvider = getDbClient) {
     }
   );
 
-  // View reminder history & currently stale banks
+  // Protected view of reminder history, stale banks, and low-stock alerts
   router.get(
     '/admin/reminders',
+    requireAdminAuth,
     [
       query('bankId').optional().isInt({ min: 1 }).toInt(),
       query('limit').optional().isInt({ min: 1, max: 200 }).toInt(),
@@ -159,7 +174,8 @@ function createAdminRouter(dbProvider = getDbClient) {
     async (req, res, next) => {
       try {
         const db = dbProvider();
-        const bankId = req.query.bankId;
+        const isSuperAdmin = req.adminUser.role === 'super_admin';
+        const bankId = isSuperAdmin ? req.query.bankId : req.adminUser.bank_id;
         const limit = req.query.limit || 50;
 
         const args = [];
@@ -191,12 +207,22 @@ function createAdminRouter(dbProvider = getDbClient) {
           args,
         });
 
-        const staleBanks = await findStaleBanks(db);
+        const staleThresholdHours = Number(process.env.STALE_HOURS_THRESHOLD || 48);
+        const lowUnitsThreshold = Number(process.env.LOW_UNITS_THRESHOLD || 4);
+        const [staleBanks, lowStockAlerts] = await Promise.all([
+          findStaleBanks(db, staleThresholdHours),
+          findLowStockAlerts(db, lowUnitsThreshold, bankId || null),
+        ]);
+
+        const scopedStale = bankId ? staleBanks.filter((b) => b.bank_id === Number(bankId)) : staleBanks;
 
         res.json({
-          staleThresholdHours: Number(process.env.STALE_HOURS_THRESHOLD || 24),
-          staleBanksCount: staleBanks.length,
-          staleBanks: bankId ? staleBanks.filter((b) => b.bank_id === bankId) : staleBanks,
+          staleThresholdHours,
+          lowUnitsThreshold,
+          staleBanksCount: scopedStale.length,
+          lowStockAlertsCount: lowStockAlerts.length,
+          staleBanks: scopedStale,
+          lowStockAlerts,
           reminders: logsRes.rows.map((r) => ({
             reminder_id: Number(r.reminder_id),
             bank_id: Number(r.bank_id),
@@ -211,6 +237,40 @@ function createAdminRouter(dbProvider = getDbClient) {
         });
       } catch (err) {
         next(err);
+      }
+    }
+  );
+
+  // Admin Dashboard action to send stock alert reminders (stale + low stock)
+  router.post(
+    '/admin/send-reminders',
+    requireAdminAuth,
+    [
+      body('bankId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
+      body('staleHoursThreshold').optional().isInt({ min: 1, max: 720 }).toInt(),
+      body('lowUnitsThreshold').optional().isInt({ min: 0, max: 100 }).toInt(),
+      body('includeLowStock').optional().isBoolean().toBoolean(),
+    ],
+    handleValidation,
+    async (req, res, next) => {
+      try {
+        const db = dbProvider();
+        const isSuperAdmin = req.adminUser.role === 'super_admin';
+        const targetBankId = isSuperAdmin ? req.body?.bankId || null : req.adminUser.bank_id;
+
+        if (!isSuperAdmin && req.body?.bankId && Number(req.body.bankId) !== Number(req.adminUser.bank_id)) {
+          return res.status(403).json({ error: 'Access denied: staff can only send reminders for their own bank.' });
+        }
+
+        const summary = await processReminders(db, {
+          bankId: targetBankId,
+          staleHoursThreshold: req.body?.staleHoursThreshold,
+          lowUnitsThreshold: req.body?.lowUnitsThreshold,
+          includeLowStock: req.body?.includeLowStock,
+        });
+        return res.json(summary);
+      } catch (err) {
+        return next(err);
       }
     }
   );

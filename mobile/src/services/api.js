@@ -5,7 +5,6 @@ import { BLOOD_GROUPS } from '../constants/theme';
 
 const API_URL_STORAGE_KEY = 'bloodconnect_api_base_url';
 const LOCAL_INVENTORY_KEY = 'bloodconnect_local_inventory_v1';
-const LOCAL_REMINDERS_KEY = 'bloodconnect_local_reminders_v1';
 const LOCAL_SWAPS_KEY = 'bloodconnect_local_swaps_v1';
 
 export function getDefaultApiUrl() {
@@ -92,24 +91,6 @@ async function saveLocalInventory(inventory) {
     await AsyncStorage.setItem(LOCAL_INVENTORY_KEY, JSON.stringify(inventory));
   } catch {
     // ignore storage write error
-  }
-}
-
-async function getLocalReminders() {
-  try {
-    const raw = await AsyncStorage.getItem(LOCAL_REMINDERS_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch {
-    // ignore
-  }
-  return [];
-}
-
-async function saveLocalReminders(reminders) {
-  try {
-    await AsyncStorage.setItem(LOCAL_REMINDERS_KEY, JSON.stringify(reminders));
-  } catch {
-    // ignore
   }
 }
 
@@ -323,79 +304,6 @@ export async function updateBankInventory({ bankId, bloodGroup, availableUnits }
     }
     await saveLocalInventory(next);
     return { message: 'Updated in local device store (backend offline)', record: updatedRecord };
-  }
-}
-
-export async function fetchReminders() {
-  try {
-    return await fetchJson('/admin/reminders?limit=50');
-  } catch {
-    lastSourceMode = 'offline';
-    const inv = await getLocalInventory();
-    const latestMap = new Map();
-    for (const item of inv) {
-      const prev = latestMap.get(item.bank_id);
-      if (!prev || item.last_update_timestamp > prev) {
-        latestMap.set(item.bank_id, item.last_update_timestamp);
-      }
-    }
-
-    const nowMs = Date.now();
-    const threshold = 24;
-    const staleBanks = seedData.banks
-      .map((b) => {
-        const latest = latestMap.get(b.bank_id);
-        const hours = latest ? Math.max(0, (nowMs - new Date(latest).getTime()) / 3600000) : 9999;
-        return {
-          ...b,
-          latest_update: latest || null,
-          stale_hours: Number(hours.toFixed(1)),
-        };
-      })
-      .filter((b) => b.stale_hours >= threshold)
-      .sort((a, b) => b.stale_hours - a.stale_hours);
-
-    const reminders = await getLocalReminders();
-    return {
-      staleThresholdHours: threshold,
-      staleBanksCount: staleBanks.length,
-      staleBanks,
-      reminders,
-    };
-  }
-}
-
-export async function triggerReminderCheck() {
-  try {
-    return await fetchJson('/internal/send-reminders', {
-      method: 'POST',
-      body: JSON.stringify({}),
-    }, 5000);
-  } catch {
-    lastSourceMode = 'offline';
-    const data = await fetchReminders();
-    const nowIso = new Date().toISOString();
-    const existing = await getLocalReminders();
-    const newEntries = data.staleBanks.map((b, idx) => ({
-      reminder_id: existing.length + idx + 1,
-      bank_id: b.bank_id,
-      bank_name: b.name,
-      city: b.city,
-      email: b.email,
-      stale_hours: b.stale_hours,
-      status: 'simulated-local',
-      message: `Local reminder check logged for ${b.name} (${b.stale_hours}h stale)`,
-      sent_at: nowIso,
-    }));
-    const merged = [...newEntries.reverse(), ...existing].slice(0, 100);
-    await saveLocalReminders(merged);
-    return {
-      checkedAt: nowIso,
-      thresholdHours: 24,
-      staleCount: data.staleBanks.length,
-      remindersProcessed: newEntries.length,
-      smtpConfigured: false,
-    };
   }
 }
 
