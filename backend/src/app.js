@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const express = require('express');
 const cors = require('cors');
+const compression = require('compression');
 const { getDbClient } = require('./db/client');
 const { createPublicRouter } = require('./routes/publicRoutes');
 const { createAuthRouter } = require('./routes/authRoutes');
@@ -11,6 +12,7 @@ function createApp(dbProvider = getDbClient) {
   const app = express();
 
   const corsOrigins = process.env.CORS_ORIGINS || '*';
+  app.use(compression());
   app.use(
     cors({
       origin: corsOrigins === '*' ? '*' : corsOrigins.split(',').map((o) => o.trim()),
@@ -43,7 +45,14 @@ function createApp(dbProvider = getDbClient) {
 
   const mobileWebDist = path.resolve(__dirname, '../../mobile/dist');
   if (fs.existsSync(mobileWebDist)) {
-    app.use('/app', express.static(mobileWebDist, { index: false }));
+    app.use(
+      '/app/_expo/static',
+      express.static(path.join(mobileWebDist, '_expo/static'), {
+        maxAge: '1y',
+        immutable: true,
+      })
+    );
+    app.use('/app', express.static(mobileWebDist, { index: false, maxAge: '1h' }));
     app.get(/^\/app(\/.*)?$/, (req, res) => {
       const indexPath = path.join(mobileWebDist, 'index.html');
       let html = fs.readFileSync(indexPath, 'utf8');
@@ -53,14 +62,23 @@ function createApp(dbProvider = getDbClient) {
           '<link rel="manifest" href="/app/manifest.json" />\n<link rel="apple-touch-icon" href="/app/apple-touch-icon.png" />\n</head>'
         );
       }
+      res.setHeader('Cache-Control', 'no-cache');
       res.type('html').send(html);
     });
   }
 
   const dashboardDist = path.resolve(__dirname, '../../admin-dashboard/dist');
   if (fs.existsSync(dashboardDist)) {
-    app.use(express.static(dashboardDist));
+    app.use(
+      '/assets',
+      express.static(path.join(dashboardDist, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+      })
+    );
+    app.use(express.static(dashboardDist, { index: false, maxAge: '1h' }));
     app.get(/^(?!\/api|\/app).*/, (req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(dashboardDist, 'index.html'));
     });
   } else {

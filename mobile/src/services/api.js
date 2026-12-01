@@ -48,7 +48,7 @@ export async function setApiBaseUrl(url) {
   return cachedBaseUrl;
 }
 
-async function fetchJson(path, options = {}, timeoutMs = 2800) {
+async function fetchJson(path, options = {}, timeoutMs = 1800) {
   const baseUrl = await getApiBaseUrl();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -115,21 +115,103 @@ export async function checkBackendHealth() {
   }
 }
 
+export function getCitiesInstant() {
+  const map = new Map();
+  for (const b of seedData.banks) {
+    const key = `${b.city}|${b.state}`;
+    if (!map.has(key)) {
+      map.set(key, { city: b.city, state: b.state, bankCount: 0 });
+    }
+    map.get(key).bankCount += 1;
+  }
+  return Array.from(map.values()).sort((a, b) => a.city.localeCompare(b.city));
+}
+
+export function searchBloodInstant({ city = '', group = 'ALL', onlyAvailable = false, freshness = 'all' } = {}) {
+  const bankMap = new Map(seedData.banks.map((b) => [b.bank_id, b]));
+  const cityLower = city.trim().toLowerCase();
+
+  return seedData.inventory
+    .map((item) => {
+      const bank = bankMap.get(item.bank_id);
+      if (!bank) return null;
+      return {
+        inventory_id: item.inventory_id,
+        bank_id: item.bank_id,
+        bank_name: bank.name,
+        city: bank.city,
+        state: bank.state,
+        address: bank.address,
+        phone: bank.phone,
+        email: bank.email,
+        blood_group: item.blood_group,
+        available_units: Number(item.available_units),
+        last_update_timestamp: item.last_update_timestamp,
+      };
+    })
+    .filter(Boolean)
+    .filter((r) => {
+      if (cityLower && cityLower !== 'all') {
+        const hit =
+          r.city.toLowerCase().includes(cityLower) ||
+          r.state.toLowerCase().includes(cityLower) ||
+          r.bank_name.toLowerCase().includes(cityLower);
+        if (!hit) return false;
+      }
+      if (group && group !== 'ALL' && r.blood_group !== group) {
+        return false;
+      }
+      if (onlyAvailable && r.available_units <= 0) {
+        return false;
+      }
+      if (freshness && freshness !== 'all') {
+        const ageHours = Math.max(0, (Date.now() - new Date(r.last_update_timestamp).getTime()) / 3600000);
+        const level = ageHours <= 48 ? 'green' : ageHours <= 96 ? 'yellow' : 'red';
+        if (level !== freshness) return false;
+      }
+      return true;
+    })
+    .sort((a, b) => b.available_units - a.available_units || a.bank_name.localeCompare(b.bank_name));
+}
+
+export function getBloodBanksInstant({ city = '', q = '' } = {}) {
+  const qLower = q.trim().toLowerCase();
+  const cityLower = city.trim().toLowerCase();
+  const grouped = new Map();
+  for (const item of seedData.inventory) {
+    const cur = grouped.get(item.bank_id) || { total: 0, latest: null };
+    cur.total += Number(item.available_units || 0);
+    if (!cur.latest || item.last_update_timestamp > cur.latest) {
+      cur.latest = item.last_update_timestamp;
+    }
+    grouped.set(item.bank_id, cur);
+  }
+  return seedData.banks
+    .filter((b) => {
+      if (cityLower && cityLower !== 'all' && !b.city.toLowerCase().includes(cityLower)) return false;
+      if (qLower) {
+        return (
+          b.name.toLowerCase().includes(qLower) ||
+          b.city.toLowerCase().includes(qLower) ||
+          b.address.toLowerCase().includes(qLower)
+        );
+      }
+      return true;
+    })
+    .map((b) => {
+      const stats = grouped.get(b.bank_id) || { total: 0, latest: null };
+      return { ...b, total_units: stats.total, latest_update: stats.latest };
+    })
+    .sort((a, b) => a.city.localeCompare(b.city) || a.name.localeCompare(b.name));
+}
+
 export async function fetchCities() {
   try {
     const data = await fetchJson('/cities');
     return data.cities;
   } catch {
     lastSourceMode = 'offline';
-    const map = new Map();
-    for (const b of seedData.banks) {
-      const key = `${b.city}|${b.state}`;
-      if (!map.has(key)) {
-        map.set(key, { city: b.city, state: b.state, bankCount: 0 });
-      }
-      map.get(key).bankCount += 1;
-    }
-    return Array.from(map.values()).sort((a, b) => a.city.localeCompare(b.city));
+    return getCitiesInstant();
   }
 }
 

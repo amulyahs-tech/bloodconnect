@@ -344,10 +344,6 @@ export default function App() {
               </button>
             </div>
           </div>
-
-          <a href="/app" className="mobile-link">
-            Open Zero-Login Public Mobile App (/app) →
-          </a>
         </form>
       </div>
     );

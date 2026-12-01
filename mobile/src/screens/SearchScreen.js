@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BLOOD_GROUPS, COLORS, SHADOWS } from '../constants/theme';
-import { fetchCities, searchBlood } from '../services/api';
+import { fetchCities, getCitiesInstant, searchBlood, searchBloodInstant } from '../services/api';
 import { dialPhone, getFreshnessInfo } from '../utils/formatters';
 import BloodGroupBadge from '../components/BloodGroupBadge';
 import DisclaimerBanner from '../components/DisclaimerBanner';
@@ -33,14 +33,16 @@ export default function SearchScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const [cityQuery, setCityQuery] = useState('');
   const [selectedCity, setSelectedCity] = useState('');
-  const [cities, setCities] = useState([]);
+  const [cities, setCities] = useState(() => getCitiesInstant());
   const [cityModalVisible, setCityModalVisible] = useState(false);
   const [citySearch, setCitySearch] = useState('');
   const [selectedGroup, setSelectedGroup] = useState('ALL');
   const [freshnessFilter, setFreshnessFilter] = useState('all');
   const [onlyAvailable, setOnlyAvailable] = useState(true);
-  const [results, setResults] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [results, setResults] = useState(() =>
+    searchBloodInstant({ onlyAvailable: true })
+  );
+  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   useEffect(() => {
@@ -49,10 +51,24 @@ export default function SearchScreen({ navigation }) {
 
   const loadResults = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
-    else setLoading(true);
 
     try {
       const effectiveCity = selectedCity || cityQuery;
+      const instant = searchBloodInstant({
+        city: effectiveCity,
+        group: selectedGroup,
+        onlyAvailable,
+        freshness: freshnessFilter,
+      });
+      const instantFiltered =
+        selectedCity && cityQuery.trim()
+          ? instant.filter((r) =>
+              r.bank_name.toLowerCase().includes(cityQuery.trim().toLowerCase()) ||
+              r.city.toLowerCase().includes(cityQuery.trim().toLowerCase())
+            )
+          : instant;
+      setResults(instantFiltered);
+
       const data = await searchBlood({
         city: effectiveCity,
         group: selectedGroup,
@@ -200,6 +216,9 @@ export default function SearchScreen({ navigation }) {
           data={results}
           keyExtractor={(item) => `${item.bank_id}-${item.blood_group}`}
           renderItem={renderItem}
+          initialNumToRender={12}
+          maxToRenderPerBatch={15}
+          windowSize={7}
           contentContainerStyle={styles.listContent}
           ListHeaderComponent={
             <View style={styles.filtersContainer}>

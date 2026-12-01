@@ -13,21 +13,21 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SHADOWS } from '../constants/theme';
-import { fetchBloodBanks } from '../services/api';
+import { fetchBloodBanks, getBloodBanksInstant } from '../services/api';
 import { dialPhone, getFreshnessInfo } from '../utils/formatters';
 
 export default function BanksScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
-  const [banks, setBanks] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [banks, setBanks] = useState(() => getBloodBanksInstant());
+  const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const loadBanks = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
-    else setLoading(true);
 
     try {
+      setBanks(getBloodBanksInstant({ q: query }));
       const data = await fetchBloodBanks({ q: query });
       setBanks(data.bloodBanks || []);
     } finally {
@@ -120,6 +120,9 @@ export default function BanksScreen({ navigation }) {
           data={banks}
           keyExtractor={(item) => String(item.bank_id)}
           renderItem={renderBank}
+          initialNumToRender={12}
+          maxToRenderPerBatch={15}
+          windowSize={7}
           contentContainerStyle={styles.list}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={() => loadBanks(true)} colors={[COLORS.primary]} />
