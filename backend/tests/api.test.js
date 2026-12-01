@@ -71,6 +71,12 @@ describe('BloodConnect API (Zero-Login Mobile + JWT Admin Dashboard)', () => {
       .send({ username: 'admin', password: 'wrong-password' });
     expect(badLogin.status).toBe(401);
 
+    const emailLogin = await request(app)
+      .post('/api/auth/login')
+      .send({ username: 'krhospital.mysuru@example.com', password: process.env.STAFF_DEFAULT_PASSWORD || 'staff123' });
+    expect(emailLogin.status).toBe(200);
+    expect(emailLogin.body.user.bank_id).toBe(1);
+
     const forbidden = await request(app)
       .put('/api/admin/inventory/O%2B')
       .set('Authorization', `Bearer ${bank1Token}`)

@@ -316,7 +316,33 @@ export default function App() {
 
           <div className="login-hint">
             <div><strong>Network Admin:</strong> <code>admin</code> / <code>bloodconnect123</code></div>
-            <div><strong>Bank Staff:</strong> <code>bank1</code>..<code>bank75</code> / <code>staff123</code></div>
+            <div><strong>Bank Staff:</strong> <code>bank1</code>..<code>bank75</code> (or bank email) / <code>staff123</code></div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ height: 32, padding: '0 10px', fontSize: 12 }}
+                onClick={() => {
+                  setLoginUsername('admin');
+                  setLoginPassword('bloodconnect123');
+                  setLoginError('');
+                }}
+              >
+                Fill Admin (admin)
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ height: 32, padding: '0 10px', fontSize: 12 }}
+                onClick={() => {
+                  setLoginUsername('bank1');
+                  setLoginPassword('staff123');
+                  setLoginError('');
+                }}
+              >
+                Fill Staff (bank1)
+              </button>
+            </div>
           </div>
 
           <a href="/app" className="mobile-link">

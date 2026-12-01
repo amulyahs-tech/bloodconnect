@@ -30,9 +30,10 @@ function createAuthRouter(dbProvider = getDbClient) {
             FROM admin_credentials a
             LEFT JOIN blood_banks b ON a.bank_id = b.bank_id
             WHERE LOWER(a.username) = LOWER(?)
+               OR (a.role = 'staff' AND LOWER(b.email) = LOWER(?))
             LIMIT 1
           `,
-          args: [username.trim()],
+          args: [username.trim(), username.trim()],
         });
 
         if (result.rows.length === 0) {

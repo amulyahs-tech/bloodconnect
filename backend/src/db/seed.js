@@ -38,12 +38,6 @@ function resolveCsvPaths(dataDir) {
 }
 
 async function seedAdminCredentials(db = getDbClient(), options = {}) {
-  const countRes = await db.execute('SELECT COUNT(*) AS total FROM admin_credentials');
-  const existingAdmins = Number(countRes.rows[0]?.total || 0);
-  if (existingAdmins > 0 && !options.force) {
-    return { seededAdmins: false, count: existingAdmins };
-  }
-
   if (options.force) {
     await db.execute('DELETE FROM admin_credentials');
   }
@@ -51,6 +45,14 @@ async function seedAdminCredentials(db = getDbClient(), options = {}) {
   const banksRes = await db.execute('SELECT bank_id FROM blood_banks ORDER BY bank_id ASC');
   if (banksRes.rows.length === 0) {
     return { seededAdmins: false, count: 0 };
+  }
+
+  const checkAdmin = await db.execute({
+    sql: "SELECT COUNT(*) AS total FROM admin_credentials WHERE username = 'admin'",
+    args: [],
+  });
+  if (Number(checkAdmin.rows[0]?.total || 0) > 0 && !options.force) {
+    return { seededAdmins: false, count: Number(checkAdmin.rows[0].total) };
   }
 
   const adminPass = process.env.ADMIN_DEFAULT_PASSWORD || 'bloodconnect123';
