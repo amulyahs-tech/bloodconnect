@@ -119,6 +119,11 @@ describe('BloodConnect API (Zero-Login Mobile + JWT Admin Dashboard)', () => {
     expect(historyRes.status).toBe(200);
     expect(historyRes.body.reminders.length).toBeGreaterThan(0);
     expect(historyRes.body.lowStockAlerts.length).toBeGreaterThan(0);
+
+    const publicAlerts = await request(app).get('/api/alerts');
+    expect(publicAlerts.status).toBe(200);
+    expect(publicAlerts.body.alerts.length).toBeGreaterThan(0);
+    expect(publicAlerts.body.lowStockAlerts.length).toBeGreaterThan(0);
   });
 
   test('Freshness validation classifies green (<=2d), yellow (2-4d), and red (>4d)', () => {

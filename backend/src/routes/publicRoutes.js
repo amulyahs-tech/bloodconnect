@@ -4,6 +4,7 @@ const { query, param, validationResult } = require('express-validator');
 const { getDbClient } = require('../db/client');
 const { BLOOD_GROUPS } = require('../db/schema');
 const { getFreshnessStatus } = require('../utils/freshness');
+const { findLowStockAlerts, findStaleBanks } = require('../services/reminderService');
 
 function handleValidation(req, res, next) {
   const errors = validationResult(req);
@@ -285,6 +286,59 @@ function createPublicRouter(dbProvider = getDbClient) {
       }
     }
   );
+
+  // Read-only public alerts feed for the zero-login mobile app
+  router.get('/alerts', async (req, res, next) => {
+    try {
+      const db = dbProvider();
+      const staleThresholdHours = Number(process.env.STALE_HOURS_THRESHOLD || 48);
+      const lowUnitsThreshold = Number(process.env.LOW_UNITS_THRESHOLD || 4);
+
+      const [staleBanks, lowStockAlerts, logsRes] = await Promise.all([
+        findStaleBanks(db, staleThresholdHours),
+        findLowStockAlerts(db, lowUnitsThreshold),
+        db.execute({
+          sql: `
+            SELECT
+              r.reminder_id,
+              r.bank_id,
+              b.name AS bank_name,
+              b.city,
+              r.stale_hours,
+              r.status,
+              r.message,
+              r.sent_at
+            FROM reminder_logs r
+            INNER JOIN blood_banks b ON r.bank_id = b.bank_id
+            ORDER BY r.reminder_id DESC
+            LIMIT 25
+          `,
+          args: [],
+        }),
+      ]);
+
+      return res.json({
+        staleThresholdHours,
+        lowUnitsThreshold,
+        staleBanksCount: staleBanks.length,
+        lowStockAlertsCount: lowStockAlerts.length,
+        staleBanks,
+        lowStockAlerts,
+        alerts: logsRes.rows.map((r) => ({
+          reminder_id: Number(r.reminder_id),
+          bank_id: Number(r.bank_id),
+          bank_name: r.bank_name,
+          city: r.city,
+          stale_hours: Number(r.stale_hours),
+          status: r.status,
+          message: r.message,
+          sent_at: r.sent_at,
+        })),
+      });
+    } catch (err) {
+      return next(err);
+    }
+  });
 
   return router;
 }

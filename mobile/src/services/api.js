@@ -527,3 +527,62 @@ export async function executeBloodSwap({
     return { message: 'Swap completed in local store', swap };
   }
 }
+
+export function getPublicAlertsInstant() {
+  const bankMap = new Map(seedData.banks.map((b) => [b.bank_id, b]));
+  const latestMap = new Map();
+  const lowStockAlerts = [];
+
+  for (const item of seedData.inventory) {
+    const prev = latestMap.get(item.bank_id);
+    if (!prev || item.last_update_timestamp > prev) {
+      latestMap.set(item.bank_id, item.last_update_timestamp);
+    }
+    if (Number(item.available_units || 0) <= 4) {
+      const bank = bankMap.get(item.bank_id);
+      if (bank) {
+        lowStockAlerts.push({
+          bank_id: item.bank_id,
+          bank_name: bank.name,
+          city: bank.city,
+          blood_group: item.blood_group,
+          available_units: Number(item.available_units || 0),
+          last_update_timestamp: item.last_update_timestamp,
+        });
+      }
+    }
+  }
+
+  const nowMs = Date.now();
+  const staleBanks = seedData.banks
+    .map((b) => {
+      const latest = latestMap.get(b.bank_id);
+      const hours = latest ? Math.max(0, (nowMs - new Date(latest).getTime()) / 3600000) : 9999;
+      return {
+        ...b,
+        latest_update: latest || null,
+        stale_hours: Number(hours.toFixed(1)),
+      };
+    })
+    .filter((b) => b.stale_hours >= 48)
+    .sort((a, b) => b.stale_hours - a.stale_hours);
+
+  return {
+    staleThresholdHours: 48,
+    lowUnitsThreshold: 4,
+    staleBanksCount: staleBanks.length,
+    lowStockAlertsCount: lowStockAlerts.length,
+    staleBanks,
+    lowStockAlerts: lowStockAlerts.sort((a, b) => a.available_units - b.available_units),
+    alerts: [],
+  };
+}
+
+export async function fetchPublicAlerts() {
+  try {
+    return await fetchJson('/alerts');
+  } catch {
+    lastSourceMode = 'offline';
+    return getPublicAlertsInstant();
+  }
+}
