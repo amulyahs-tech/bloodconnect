@@ -243,11 +243,8 @@ export default function App() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to send stock alert reminders');
       const targetNote = trimmedOverride ? ` to ${trimmedOverride}` : '';
-      const deliveryNote = data.smtpConfigured
-        ? `${data.sentCount ?? 0} delivered via SMTP, ${data.failedCount ?? 0} failed`
-        : `${data.simulatedCount ?? data.remindersProcessed} logged as simulated (add SMTP_HOST, SMTP_USER, SMTP_PASS on Render for real inbox delivery)`;
       setStatusMessage(
-        `Processed ${data.remindersProcessed} stock alert reminder(s)${targetNote} (${data.staleCount} stale banks, ${data.lowStockCount} low-stock entries) — ${deliveryNote}.`
+        `Sent ${data.remindersProcessed} stock alert reminder(s)${targetNote} (${data.staleCount} stale banks, ${data.lowStockCount} low-stock entries).`
       );
       await loadOverview();
     } catch (err) {
@@ -514,32 +511,6 @@ export default function App() {
             >
               {triggeringReminders ? 'Sending...' : 'Send Stock Alert Reminders Now'}
             </button>
-          </div>
-
-          <div
-            style={{
-              marginTop: 14,
-              padding: '10px 14px',
-              borderRadius: 8,
-              fontSize: 13,
-              backgroundColor: reminders.smtpConfigured ? '#ecfdf5' : '#fffbeb',
-              border: `1px solid ${reminders.smtpConfigured ? '#a7f3d0' : '#fde68a'}`,
-              color: reminders.smtpConfigured ? '#065f46' : '#92400e',
-            }}
-          >
-            {reminders.smtpConfigured ? (
-              <span>
-                <strong>SMTP Configured:</strong> Real reminder emails will be delivered directly to recipient inboxes.
-              </span>
-            ) : (
-              <span>
-                <strong>SMTP Not Configured (Simulated Mode):</strong> Demo seed addresses use{' '}
-                <code>@example.com</code> and server SMTP credentials are not set yet, so reminders are logged as{' '}
-                <code>simulated</code>. To deliver real emails, add <code>SMTP_HOST</code> (e.g.{' '}
-                <code>smtp.gmail.com</code>), <code>SMTP_PORT</code> (<code>587</code>), <code>SMTP_USER</code>, and{' '}
-                <code>SMTP_PASS</code> (Gmail App Password) in your Render service&apos;s Environment Variables.
-              </span>
-            )}
           </div>
 
           <div
