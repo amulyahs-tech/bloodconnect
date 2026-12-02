@@ -4,127 +4,10 @@ const { getDbClient } = require('../db/client');
 
 let scheduledTask = null;
 
-function parseSenderAddress(rawFrom, fallbackEmail) {
-  const value = String(rawFrom || '').trim();
-  const match = value.match(/^(.+?)\s*<([^>]+)>$/);
-  if (match) {
-    return { name: match[1].replace(/^["']|["']$/g, '').trim() || 'BloodConnect Alerts', email: match[2].trim() };
-  }
-  if (value.includes('@')) {
-    return { name: 'BloodConnect Alerts', email: value };
-  }
-  return { name: 'BloodConnect Alerts', email: fallbackEmail };
-}
-
-function isEmailConfigured() {
-  const user = process.env.SMTP_USER || '';
-  const smtpReady = Boolean(
-    (process.env.SMTP_HOST || user.toLowerCase().endsWith('@gmail.com')) && user && process.env.SMTP_PASS
-  );
-  return Boolean(
-    process.env.GMAIL_WEBHOOK_URL ||
-      process.env.BREVO_API_KEY ||
-      process.env.RESEND_API_KEY ||
-      smtpReady
-  );
-}
-
 function createMailTransporter() {
-  if (process.env.GMAIL_WEBHOOK_URL) {
-    const webhookUrl = process.env.GMAIL_WEBHOOK_URL.trim();
-    const secret = process.env.GMAIL_WEBHOOK_SECRET ? process.env.GMAIL_WEBHOOK_SECRET.trim() : '';
-    return {
-      async sendMail({ to, subject, text }) {
-        const res = await fetch(webhookUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            to,
-            subject,
-            text,
-            ...(secret ? { secret } : {}),
-          }),
-        });
-        const bodyText = await res.text().catch(() => '');
-        if (!res.ok) {
-          throw new Error(`Gmail webhook error (${res.status}): ${bodyText || res.statusText}`);
-        }
-        let parsed = null;
-        try {
-          parsed = bodyText ? JSON.parse(bodyText) : null;
-        } catch {
-          throw new Error('Gmail webhook did not return JSON — make sure Apps Script access is set to "Anyone".');
-        }
-        if (parsed && parsed.ok === false) {
-          throw new Error(`Gmail webhook error: ${parsed.error || 'Unknown Apps Script failure'}`);
-        }
-      },
-    };
-  }
-
-  if (process.env.BREVO_API_KEY) {
-    const apiKey = process.env.BREVO_API_KEY.trim();
-    const sender = parseSenderAddress(
-      process.env.BREVO_FROM || process.env.SMTP_FROM || process.env.SMTP_USER,
-      ''
-    );
-    return {
-      async sendMail({ from, to, subject, text }) {
-        const resolvedSender = sender.email ? sender : parseSenderAddress(from, '');
-        if (!resolvedSender.email || resolvedSender.email.endsWith('@bloodconnect.app')) {
-          throw new Error('Set BREVO_FROM (or SMTP_FROM) to your verified sender email address in Brevo.');
-        }
-        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-          method: 'POST',
-          headers: {
-            'api-key': apiKey,
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-          },
-          body: JSON.stringify({
-            sender: resolvedSender,
-            to: [{ email: to }],
-            subject,
-            textContent: text,
-          }),
-        });
-        if (!res.ok) {
-          const errText = await res.text().catch(() => res.statusText);
-          throw new Error(`Brevo API error (${res.status}): ${errText}`);
-        }
-      },
-    };
-  }
-
-  if (process.env.RESEND_API_KEY) {
-    const apiKey = process.env.RESEND_API_KEY.trim();
-    const defaultFrom = process.env.RESEND_FROM || process.env.SMTP_FROM || 'BloodConnect Alerts <onboarding@resend.dev>';
-    return {
-      async sendMail({ to, subject, text }) {
-        const res = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            from: defaultFrom,
-            to: [to],
-            subject,
-            text,
-          }),
-        });
-        if (!res.ok) {
-          const errText = await res.text().catch(() => res.statusText);
-          throw new Error(`Resend API error (${res.status}): ${errText}`);
-        }
-      },
-    };
-  }
-
+  const host = process.env.SMTP_HOST;
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
-  const host = process.env.SMTP_HOST || (user && user.toLowerCase().endsWith('@gmail.com') ? 'smtp.gmail.com' : '');
 
   if (!host || !user || !pass) {
     return null;
@@ -135,9 +18,6 @@ function createMailTransporter() {
     port: Number(process.env.SMTP_PORT || 587),
     secure: process.env.SMTP_SECURE === 'true',
     auth: { user, pass },
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 15000,
   });
 }
 
@@ -255,79 +135,54 @@ async function processReminders(db = getDbClient(), options = {}) {
     }
   }
 
-  if (targetBankId && options.forceTest && !targetsById.has(targetBankId)) {
-    const bankRes = await db.execute({
-      sql: 'SELECT bank_id, name, city, email, phone FROM blood_banks WHERE bank_id = ?',
-      args: [targetBankId],
-    });
-    if (bankRes.rows.length > 0) {
-      const b = bankRes.rows[0];
-      targetsById.set(targetBankId, {
-        bank_id: Number(b.bank_id),
-        name: b.name,
-        city: b.city,
-        email: b.email,
-        phone: b.phone,
-        latest_update: null,
-        stale_hours: 0,
-      });
-    }
-  }
-
   const targets = Array.from(targetsById.values());
   const transporter = options.transporter !== undefined ? options.transporter : createMailTransporter();
-  const fromAddress =
-    process.env.SMTP_FROM ||
-    (process.env.SMTP_USER ? `BloodConnect Alerts <${process.env.SMTP_USER}>` : 'BloodConnect Alerts <alerts@bloodconnect.app>');
-  const overrideEmail = options.overrideEmail ? String(options.overrideEmail).trim() : '';
+  const fromAddress = process.env.SMTP_FROM || 'BloodConnect Alerts <alerts@bloodconnect.app>';
   const nowIso = new Date().toISOString();
 
   const processed = [];
 
   for (const bank of targets) {
-    const recipientEmail = overrideEmail || bank.email;
     const lowGroups = lowByBank.get(bank.bank_id) || [];
     const lowNote = lowGroups.length > 0 ? ` Low/empty stock: ${lowGroups.join(', ')}.` : '';
     const reason =
       bank.stale_hours >= threshold
         ? `stale for ${bank.stale_hours}h${lowNote}`
-        : lowGroups.length > 0
-          ? `low stock alert (${lowGroups.join(', ')})`
-          : 'manual stock alert test';
+        : `low stock alert (${lowGroups.join(', ')})`;
 
     const subject = `[BloodConnect] Stock Alert & Update Reminder — ${bank.name}`;
     const body = `Hello ${bank.name} team,\n\nStock alert summary for your blood bank in ${bank.city}: ${reason}.\n\nPlease sign in to the BloodConnect Admin Dashboard to review and update your current blood unit counts.\n\nThank you,\nBloodConnect Network`;
 
     let status = 'simulated';
-    let message = `Stock alert reminder queued for ${recipientEmail} (${reason})`;
+    let message = `Stock alert reminder queued (${reason})`;
 
     if (transporter) {
       try {
         await transporter.sendMail({
           from: fromAddress,
-          to: recipientEmail,
+          to: bank.email,
           subject,
           text: body,
         });
         status = 'sent';
-        message = `Stock alert email sent to ${recipientEmail} (${reason})`;
+        message = `Stock alert email sent to ${bank.email} (${reason})`;
       } catch (err) {
         status = 'failed';
-        message = `SMTP error for ${recipientEmail}: ${err.message}`;
+        message = `SMTP error for ${bank.email}: ${err.message}`;
       }
     }
 
     await db.execute({
       sql: `INSERT INTO reminder_logs (bank_id, email, stale_hours, status, message, sent_at)
             VALUES (?, ?, ?, ?, ?, ?)`,
-      args: [bank.bank_id, recipientEmail, bank.stale_hours, status, message, nowIso],
+      args: [bank.bank_id, bank.email, bank.stale_hours, status, message, nowIso],
     });
 
     processed.push({
       bank_id: bank.bank_id,
       name: bank.name,
       city: bank.city,
-      email: recipientEmail,
+      email: bank.email,
       stale_hours: bank.stale_hours,
       low_stock_groups: lowGroups,
       status,
@@ -343,9 +198,6 @@ async function processReminders(db = getDbClient(), options = {}) {
     staleCount: staleBanks.length,
     lowStockCount: lowStockRows.length,
     remindersProcessed: processed.length,
-    sentCount: processed.filter((p) => p.status === 'sent').length,
-    simulatedCount: processed.filter((p) => p.status === 'simulated').length,
-    failedCount: processed.filter((p) => p.status === 'failed').length,
     smtpConfigured: Boolean(transporter),
     results: processed,
   };
@@ -386,8 +238,6 @@ function stopReminderScheduler() {
 }
 
 module.exports = {
-  isEmailConfigured,
-  createMailTransporter,
   findStaleBanks,
   findLowStockAlerts,
   processReminders,

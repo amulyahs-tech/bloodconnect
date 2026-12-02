@@ -124,60 +124,6 @@ describe('BloodConnect API (Zero-Login Mobile + JWT Admin Dashboard)', () => {
     expect(publicAlerts.status).toBe(200);
     expect(publicAlerts.body.alerts.length).toBeGreaterThan(0);
     expect(publicAlerts.body.lowStockAlerts.length).toBeGreaterThan(0);
-
-    const updateEmailRes = await request(app)
-      .put('/api/admin/blood-banks/1/email')
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ email: 'custom-bank1@gmail.com' });
-    expect(updateEmailRes.status).toBe(200);
-    expect(updateEmailRes.body.email).toBe('custom-bank1@gmail.com');
-
-    const customReminderRes = await request(app)
-      .post('/api/admin/send-reminders')
-      .set('Authorization', `Bearer ${adminToken}`)
-      .send({ bankId: 1, overrideEmail: 'personal-test@gmail.com', forceTest: true });
-    expect(customReminderRes.status).toBe(200);
-    expect(customReminderRes.body.remindersProcessed).toBe(1);
-    expect(customReminderRes.body.results[0].email).toBe('personal-test@gmail.com');
-
-    const prevResendKey = process.env.RESEND_API_KEY;
-    const prevFetch = global.fetch;
-    process.env.RESEND_API_KEY = 're_test_mock_key';
-    global.fetch = jest.fn().mockResolvedValue({ ok: true, text: async () => '' });
-    try {
-      const apiEmailRes = await request(app)
-        .post('/api/admin/send-reminders')
-        .set('Authorization', `Bearer ${adminToken}`)
-        .send({ bankId: 1, overrideEmail: 'real-recipient@gmail.com', forceTest: true });
-      expect(apiEmailRes.status).toBe(200);
-      expect(apiEmailRes.body.smtpConfigured).toBe(true);
-      expect(apiEmailRes.body.sentCount).toBe(1);
-      expect(apiEmailRes.body.results[0].status).toBe('sent');
-      expect(global.fetch).toHaveBeenCalledTimes(1);
-    } finally {
-      if (prevResendKey === undefined) delete process.env.RESEND_API_KEY;
-      else process.env.RESEND_API_KEY = prevResendKey;
-      global.fetch = prevFetch;
-    }
-
-    const prevWebhook = process.env.GMAIL_WEBHOOK_URL;
-    process.env.GMAIL_WEBHOOK_URL = 'https://script.google.com/macros/s/mock-id/exec';
-    global.fetch = jest.fn().mockResolvedValue({ ok: true, text: async () => JSON.stringify({ ok: true }) });
-    try {
-      const gmailWebhookRes = await request(app)
-        .post('/api/admin/send-reminders')
-        .set('Authorization', `Bearer ${adminToken}`)
-        .send({ bankId: 1, overrideEmail: 'direct-gmail@gmail.com', forceTest: true });
-      expect(gmailWebhookRes.status).toBe(200);
-      expect(gmailWebhookRes.body.smtpConfigured).toBe(true);
-      expect(gmailWebhookRes.body.sentCount).toBe(1);
-      expect(gmailWebhookRes.body.results[0].status).toBe('sent');
-      expect(global.fetch).toHaveBeenCalledTimes(1);
-    } finally {
-      if (prevWebhook === undefined) delete process.env.GMAIL_WEBHOOK_URL;
-      else process.env.GMAIL_WEBHOOK_URL = prevWebhook;
-      global.fetch = prevFetch;
-    }
   });
 
   test('Freshness validation classifies green (<=2d), yellow (2-4d), and red (>4d)', () => {

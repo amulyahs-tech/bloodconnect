@@ -40,8 +40,6 @@ export default function App() {
   const [searchGroup, setSearchGroup] = useState('ALL');
   const [searchResults, setSearchResults] = useState([]);
   const [triggeringReminders, setTriggeringReminders] = useState(false);
-  const [customEmail, setCustomEmail] = useState('');
-  const [customBankId, setCustomBankId] = useState(1);
   const [swaps, setSwaps] = useState([]);
   const [swapFromBankId, setSwapFromBankId] = useState(1);
   const [swapToBankId, setSwapToBankId] = useState(2);
@@ -81,7 +79,6 @@ export default function App() {
         const data = await res.json();
         setAdminUser(data.user);
         setSelectedBankId(data.user.bank_id || 1);
-        setCustomBankId(data.user.bank_id || 1);
       })
       .catch(() => {
         handleLogout();
@@ -188,7 +185,6 @@ export default function App() {
       setToken(data.token);
       setAdminUser(data.user);
       setSelectedBankId(data.user.bank_id || 1);
-      setCustomBankId(data.user.bank_id || 1);
       setLoginPassword('');
     } catch (err) {
       setLoginError(err.message);
@@ -220,12 +216,7 @@ export default function App() {
     }
   };
 
-  const handleTriggerReminders = async (targetBankId = null, { useOverrideEmail = false, forceTest = false } = {}) => {
-    const trimmedOverride = useOverrideEmail ? customEmail.trim() : '';
-    if (useOverrideEmail && !trimmedOverride) {
-      setErrorMessage('Please enter the recipient email address first.');
-      return;
-    }
+  const handleTriggerReminders = async (targetBankId = null) => {
     setTriggeringReminders(true);
     setStatusMessage('');
     setErrorMessage('');
@@ -235,22 +226,14 @@ export default function App() {
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           ...(targetBankId ? { bankId: Number(targetBankId) } : {}),
-          ...(trimmedOverride ? { overrideEmail: trimmedOverride } : {}),
-          ...(forceTest ? { forceTest: true } : {}),
           includeLowStock: true,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to send stock alert reminders');
-      const targetNote = trimmedOverride ? ` to ${trimmedOverride}` : '';
-      const firstFailure = (data.results || []).find((r) => r.status === 'failed');
-      if (data.failedCount > 0 && data.sentCount === 0 && firstFailure) {
-        setErrorMessage(firstFailure.message);
-      } else {
-        setStatusMessage(
-          `Sent ${data.remindersProcessed} stock alert reminder(s)${targetNote} (${data.staleCount} stale banks, ${data.lowStockCount} low-stock entries).`
-        );
-      }
+      setStatusMessage(
+        `Sent ${data.remindersProcessed} stock alert reminder(s) (${data.staleCount} stale banks, ${data.lowStockCount} low-stock entries).`
+      );
       await loadOverview();
     } catch (err) {
       setErrorMessage(err.message);
@@ -516,54 +499,6 @@ export default function App() {
             >
               {triggeringReminders ? 'Sending...' : 'Send Stock Alert Reminders Now'}
             </button>
-          </div>
-
-          <div
-            style={{
-              marginTop: 14,
-              padding: 14,
-              borderRadius: 8,
-              backgroundColor: '#f8fafc',
-              border: '1px solid #e2e8f0',
-            }}
-          >
-            <h3 style={{ margin: '0 0 6px', fontSize: 15 }}>Send Reminder to One Selected Email</h3>
-            <p style={{ margin: '0 0 10px', fontSize: 13, color: '#64748b' }}>
-              Select a blood bank and enter any single recipient email address to send one reminder only to that email
-              (without emailing all other blood banks).
-            </p>
-            <div className="controls-row" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 0 }}>
-              <select
-                value={customBankId}
-                disabled={!isSuperAdmin}
-                onChange={(e) => setCustomBankId(Number(e.target.value))}
-              >
-                {banks.map((b) => (
-                  <option key={b.bank_id} value={b.bank_id}>
-                    {b.name} — {b.city} ({b.email})
-                  </option>
-                ))}
-              </select>
-              <input
-                type="email"
-                placeholder="Enter recipient email (e.g. target@gmail.com)"
-                value={customEmail}
-                onChange={(e) => setCustomEmail(e.target.value)}
-                style={{ minWidth: 270, flex: 1 }}
-              />
-              <button
-                className="btn"
-                disabled={triggeringReminders || !customEmail.trim()}
-                onClick={() =>
-                  handleTriggerReminders(isSuperAdmin ? Number(customBankId) : adminUser.bank_id, {
-                    useOverrideEmail: true,
-                    forceTest: true,
-                  })
-                }
-              >
-                {triggeringReminders ? 'Sending...' : 'Send Only to This Email'}
-              </button>
-            </div>
           </div>
 
           <h3 style={{ fontSize: 15, marginTop: 18 }}>
