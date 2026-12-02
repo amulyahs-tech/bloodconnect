@@ -243,9 +243,14 @@ export default function App() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to send stock alert reminders');
       const targetNote = trimmedOverride ? ` to ${trimmedOverride}` : '';
-      setStatusMessage(
-        `Sent ${data.remindersProcessed} stock alert reminder(s)${targetNote} (${data.staleCount} stale banks, ${data.lowStockCount} low-stock entries).`
-      );
+      const firstFailure = (data.results || []).find((r) => r.status === 'failed');
+      if (data.failedCount > 0 && data.sentCount === 0 && firstFailure) {
+        setErrorMessage(firstFailure.message);
+      } else {
+        setStatusMessage(
+          `Sent ${data.remindersProcessed} stock alert reminder(s)${targetNote} (${data.staleCount} stale banks, ${data.lowStockCount} low-stock entries).`
+        );
+      }
       await loadOverview();
     } catch (err) {
       setErrorMessage(err.message);

@@ -2,7 +2,7 @@ const express = require('express');
 const { body, param, query, validationResult } = require('express-validator');
 const { getDbClient } = require('../db/client');
 const { BLOOD_GROUPS } = require('../db/schema');
-const { findLowStockAlerts, findStaleBanks, processReminders } = require('../services/reminderService');
+const { findLowStockAlerts, findStaleBanks, isEmailConfigured, processReminders } = require('../services/reminderService');
 const { getFreshnessStatus } = require('../utils/freshness');
 const { requireAdminAuth } = require('../middleware/auth');
 
@@ -219,7 +219,7 @@ function createAdminRouter(dbProvider = getDbClient) {
         res.json({
           staleThresholdHours,
           lowUnitsThreshold,
-          smtpConfigured: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS),
+          smtpConfigured: isEmailConfigured(),
           staleBanksCount: scopedStale.length,
           lowStockAlertsCount: lowStockAlerts.length,
           staleBanks: scopedStale,

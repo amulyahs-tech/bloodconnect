@@ -139,6 +139,26 @@ describe('BloodConnect API (Zero-Login Mobile + JWT Admin Dashboard)', () => {
     expect(customReminderRes.status).toBe(200);
     expect(customReminderRes.body.remindersProcessed).toBe(1);
     expect(customReminderRes.body.results[0].email).toBe('personal-test@gmail.com');
+
+    const prevResendKey = process.env.RESEND_API_KEY;
+    const prevFetch = global.fetch;
+    process.env.RESEND_API_KEY = 're_test_mock_key';
+    global.fetch = jest.fn().mockResolvedValue({ ok: true, text: async () => '' });
+    try {
+      const apiEmailRes = await request(app)
+        .post('/api/admin/send-reminders')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ bankId: 1, overrideEmail: 'real-recipient@gmail.com', forceTest: true });
+      expect(apiEmailRes.status).toBe(200);
+      expect(apiEmailRes.body.smtpConfigured).toBe(true);
+      expect(apiEmailRes.body.sentCount).toBe(1);
+      expect(apiEmailRes.body.results[0].status).toBe('sent');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      if (prevResendKey === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = prevResendKey;
+      global.fetch = prevFetch;
+    }
   });
 
   test('Freshness validation classifies green (<=2d), yellow (2-4d), and red (>4d)', () => {

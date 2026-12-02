@@ -4,7 +4,87 @@ const { getDbClient } = require('../db/client');
 
 let scheduledTask = null;
 
+function parseSenderAddress(rawFrom, fallbackEmail) {
+  const value = String(rawFrom || '').trim();
+  const match = value.match(/^(.+?)\s*<([^>]+)>$/);
+  if (match) {
+    return { name: match[1].replace(/^["']|["']$/g, '').trim() || 'BloodConnect Alerts', email: match[2].trim() };
+  }
+  if (value.includes('@')) {
+    return { name: 'BloodConnect Alerts', email: value };
+  }
+  return { name: 'BloodConnect Alerts', email: fallbackEmail };
+}
+
+function isEmailConfigured() {
+  return Boolean(
+    process.env.BREVO_API_KEY ||
+      process.env.RESEND_API_KEY ||
+      (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS)
+  );
+}
+
 function createMailTransporter() {
+  if (process.env.BREVO_API_KEY) {
+    const apiKey = process.env.BREVO_API_KEY.trim();
+    const sender = parseSenderAddress(
+      process.env.BREVO_FROM || process.env.SMTP_FROM || process.env.SMTP_USER,
+      ''
+    );
+    return {
+      async sendMail({ from, to, subject, text }) {
+        const resolvedSender = sender.email ? sender : parseSenderAddress(from, '');
+        if (!resolvedSender.email || resolvedSender.email.endsWith('@bloodconnect.app')) {
+          throw new Error('Set BREVO_FROM (or SMTP_FROM) to your verified sender email address in Brevo.');
+        }
+        const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+          method: 'POST',
+          headers: {
+            'api-key': apiKey,
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+          },
+          body: JSON.stringify({
+            sender: resolvedSender,
+            to: [{ email: to }],
+            subject,
+            textContent: text,
+          }),
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => res.statusText);
+          throw new Error(`Brevo API error (${res.status}): ${errText}`);
+        }
+      },
+    };
+  }
+
+  if (process.env.RESEND_API_KEY) {
+    const apiKey = process.env.RESEND_API_KEY.trim();
+    const defaultFrom = process.env.RESEND_FROM || process.env.SMTP_FROM || 'BloodConnect Alerts <onboarding@resend.dev>';
+    return {
+      async sendMail({ to, subject, text }) {
+        const res = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: defaultFrom,
+            to: [to],
+            subject,
+            text,
+          }),
+        });
+        if (!res.ok) {
+          const errText = await res.text().catch(() => res.statusText);
+          throw new Error(`Resend API error (${res.status}): ${errText}`);
+        }
+      },
+    };
+  }
+
   const host = process.env.SMTP_HOST;
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
@@ -18,6 +98,9 @@ function createMailTransporter() {
     port: Number(process.env.SMTP_PORT || 587),
     secure: process.env.SMTP_SECURE === 'true',
     auth: { user, pass },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
   });
 }
 
@@ -156,7 +239,9 @@ async function processReminders(db = getDbClient(), options = {}) {
 
   const targets = Array.from(targetsById.values());
   const transporter = options.transporter !== undefined ? options.transporter : createMailTransporter();
-  const fromAddress = process.env.SMTP_FROM || 'BloodConnect Alerts <alerts@bloodconnect.app>';
+  const fromAddress =
+    process.env.SMTP_FROM ||
+    (process.env.SMTP_USER ? `BloodConnect Alerts <${process.env.SMTP_USER}>` : 'BloodConnect Alerts <alerts@bloodconnect.app>');
   const overrideEmail = options.overrideEmail ? String(options.overrideEmail).trim() : '';
   const nowIso = new Date().toISOString();
 
@@ -264,6 +349,8 @@ function stopReminderScheduler() {
 }
 
 module.exports = {
+  isEmailConfigured,
+  createMailTransporter,
   findStaleBanks,
   findLowStockAlerts,
   processReminders,
