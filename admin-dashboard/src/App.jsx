@@ -42,8 +42,6 @@ export default function App() {
   const [triggeringReminders, setTriggeringReminders] = useState(false);
   const [customEmail, setCustomEmail] = useState('');
   const [customBankId, setCustomBankId] = useState(1);
-  const [bankEmailInput, setBankEmailInput] = useState('');
-  const [savingEmail, setSavingEmail] = useState(false);
   const [swaps, setSwaps] = useState([]);
   const [swapFromBankId, setSwapFromBankId] = useState(1);
   const [swapToBankId, setSwapToBankId] = useState(2);
@@ -137,7 +135,6 @@ export default function App() {
         }
         const data = await res.json();
         setBankDetail(data);
-        setBankEmailInput(data.bank?.email || '');
         const nextDraft = {};
         for (const item of data.inventory || []) {
           nextDraft[item.blood_group] = String(item.available_units);
@@ -220,32 +217,6 @@ export default function App() {
       setErrorMessage(err.message);
     } finally {
       setSavingGroup(null);
-    }
-  };
-
-  const handleSaveBankEmail = async () => {
-    const trimmedEmail = bankEmailInput.trim();
-    if (!trimmedEmail) {
-      setErrorMessage('Please enter a valid email address for the blood bank.');
-      return;
-    }
-    setSavingEmail(true);
-    setStatusMessage('');
-    setErrorMessage('');
-    try {
-      const res = await fetch(`${API_BASE}/admin/blood-banks/${Number(selectedBankId)}/email`, {
-        method: 'PUT',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ email: trimmedEmail }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Failed to update blood bank email');
-      setStatusMessage(`Updated email for ${bankDetail?.bank?.name || `Bank #${selectedBankId}`} to ${data.email}.`);
-      await Promise.all([loadBankInventory(selectedBankId), loadOverview()]);
-    } catch (err) {
-      setErrorMessage(err.message);
-    } finally {
-      setSavingEmail(false);
     }
   };
 
@@ -480,32 +451,10 @@ export default function App() {
           </div>
 
           {bankDetail?.bank && (
-            <div style={{ marginBottom: 14 }}>
-              <p style={{ color: '#475569', fontSize: 13, marginTop: 0, marginBottom: 8 }}>
-                <strong>{bankDetail.bank.name}</strong> • {bankDetail.bank.address}, {bankDetail.bank.city},{' '}
-                {bankDetail.bank.state} • {bankDetail.bank.phone}
-              </p>
-              <div className="controls-row" style={{ gap: 8, marginBottom: 0 }}>
-                <label htmlFor="bank-email-input" style={{ fontSize: 13, color: '#475569', fontWeight: 600 }}>
-                  Bank Reminder Email:
-                </label>
-                <input
-                  id="bank-email-input"
-                  type="email"
-                  value={bankEmailInput}
-                  onChange={(e) => setBankEmailInput(e.target.value)}
-                  placeholder="Enter real email for this blood bank"
-                  style={{ minWidth: 260 }}
-                />
-                <button
-                  className="btn secondary"
-                  disabled={savingEmail || !bankEmailInput.trim()}
-                  onClick={handleSaveBankEmail}
-                >
-                  {savingEmail ? 'Saving...' : 'Save Bank Email'}
-                </button>
-              </div>
-            </div>
+            <p style={{ color: '#475569', fontSize: 13, marginTop: 0 }}>
+              <strong>{bankDetail.bank.name}</strong> • {bankDetail.bank.address}, {bankDetail.bank.city},{' '}
+              {bankDetail.bank.state} • {bankDetail.bank.phone} • {bankDetail.bank.email}
+            </p>
           )}
 
           <div className="stock-grid">
