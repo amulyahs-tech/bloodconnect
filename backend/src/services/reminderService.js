@@ -135,54 +135,77 @@ async function processReminders(db = getDbClient(), options = {}) {
     }
   }
 
+  if (targetBankId && options.forceTest && !targetsById.has(targetBankId)) {
+    const bankRes = await db.execute({
+      sql: 'SELECT bank_id, name, city, email, phone FROM blood_banks WHERE bank_id = ?',
+      args: [targetBankId],
+    });
+    if (bankRes.rows.length > 0) {
+      const b = bankRes.rows[0];
+      targetsById.set(targetBankId, {
+        bank_id: Number(b.bank_id),
+        name: b.name,
+        city: b.city,
+        email: b.email,
+        phone: b.phone,
+        latest_update: null,
+        stale_hours: 0,
+      });
+    }
+  }
+
   const targets = Array.from(targetsById.values());
   const transporter = options.transporter !== undefined ? options.transporter : createMailTransporter();
   const fromAddress = process.env.SMTP_FROM || 'BloodConnect Alerts <alerts@bloodconnect.app>';
+  const overrideEmail = options.overrideEmail ? String(options.overrideEmail).trim() : '';
   const nowIso = new Date().toISOString();
 
   const processed = [];
 
   for (const bank of targets) {
+    const recipientEmail = overrideEmail || bank.email;
     const lowGroups = lowByBank.get(bank.bank_id) || [];
     const lowNote = lowGroups.length > 0 ? ` Low/empty stock: ${lowGroups.join(', ')}.` : '';
     const reason =
       bank.stale_hours >= threshold
         ? `stale for ${bank.stale_hours}h${lowNote}`
-        : `low stock alert (${lowGroups.join(', ')})`;
+        : lowGroups.length > 0
+          ? `low stock alert (${lowGroups.join(', ')})`
+          : 'manual stock alert test';
 
     const subject = `[BloodConnect] Stock Alert & Update Reminder — ${bank.name}`;
     const body = `Hello ${bank.name} team,\n\nStock alert summary for your blood bank in ${bank.city}: ${reason}.\n\nPlease sign in to the BloodConnect Admin Dashboard to review and update your current blood unit counts.\n\nThank you,\nBloodConnect Network`;
 
     let status = 'simulated';
-    let message = `Stock alert reminder queued (${reason})`;
+    let message = `Stock alert reminder queued for ${recipientEmail} (${reason})`;
 
     if (transporter) {
       try {
         await transporter.sendMail({
           from: fromAddress,
-          to: bank.email,
+          to: recipientEmail,
           subject,
           text: body,
         });
         status = 'sent';
-        message = `Stock alert email sent to ${bank.email} (${reason})`;
+        message = `Stock alert email sent to ${recipientEmail} (${reason})`;
       } catch (err) {
         status = 'failed';
-        message = `SMTP error for ${bank.email}: ${err.message}`;
+        message = `SMTP error for ${recipientEmail}: ${err.message}`;
       }
     }
 
     await db.execute({
       sql: `INSERT INTO reminder_logs (bank_id, email, stale_hours, status, message, sent_at)
             VALUES (?, ?, ?, ?, ?, ?)`,
-      args: [bank.bank_id, bank.email, bank.stale_hours, status, message, nowIso],
+      args: [bank.bank_id, recipientEmail, bank.stale_hours, status, message, nowIso],
     });
 
     processed.push({
       bank_id: bank.bank_id,
       name: bank.name,
       city: bank.city,
-      email: bank.email,
+      email: recipientEmail,
       stale_hours: bank.stale_hours,
       low_stock_groups: lowGroups,
       status,
@@ -198,6 +221,9 @@ async function processReminders(db = getDbClient(), options = {}) {
     staleCount: staleBanks.length,
     lowStockCount: lowStockRows.length,
     remindersProcessed: processed.length,
+    sentCount: processed.filter((p) => p.status === 'sent').length,
+    simulatedCount: processed.filter((p) => p.status === 'simulated').length,
+    failedCount: processed.filter((p) => p.status === 'failed').length,
     smtpConfigured: Boolean(transporter),
     results: processed,
   };

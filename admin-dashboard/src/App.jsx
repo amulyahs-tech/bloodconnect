@@ -40,6 +40,10 @@ export default function App() {
   const [searchGroup, setSearchGroup] = useState('ALL');
   const [searchResults, setSearchResults] = useState([]);
   const [triggeringReminders, setTriggeringReminders] = useState(false);
+  const [customEmail, setCustomEmail] = useState('');
+  const [customBankId, setCustomBankId] = useState(1);
+  const [bankEmailInput, setBankEmailInput] = useState('');
+  const [savingEmail, setSavingEmail] = useState(false);
   const [swaps, setSwaps] = useState([]);
   const [swapFromBankId, setSwapFromBankId] = useState(1);
   const [swapToBankId, setSwapToBankId] = useState(2);
@@ -79,6 +83,7 @@ export default function App() {
         const data = await res.json();
         setAdminUser(data.user);
         setSelectedBankId(data.user.bank_id || 1);
+        setCustomBankId(data.user.bank_id || 1);
       })
       .catch(() => {
         handleLogout();
@@ -132,6 +137,7 @@ export default function App() {
         }
         const data = await res.json();
         setBankDetail(data);
+        setBankEmailInput(data.bank?.email || '');
         const nextDraft = {};
         for (const item of data.inventory || []) {
           nextDraft[item.blood_group] = String(item.available_units);
@@ -185,6 +191,7 @@ export default function App() {
       setToken(data.token);
       setAdminUser(data.user);
       setSelectedBankId(data.user.bank_id || 1);
+      setCustomBankId(data.user.bank_id || 1);
       setLoginPassword('');
     } catch (err) {
       setLoginError(err.message);
@@ -216,7 +223,38 @@ export default function App() {
     }
   };
 
-  const handleTriggerReminders = async (targetBankId = null) => {
+  const handleSaveBankEmail = async () => {
+    const trimmedEmail = bankEmailInput.trim();
+    if (!trimmedEmail) {
+      setErrorMessage('Please enter a valid email address for the blood bank.');
+      return;
+    }
+    setSavingEmail(true);
+    setStatusMessage('');
+    setErrorMessage('');
+    try {
+      const res = await fetch(`${API_BASE}/admin/blood-banks/${Number(selectedBankId)}/email`, {
+        method: 'PUT',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ email: trimmedEmail }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Failed to update blood bank email');
+      setStatusMessage(`Updated email for ${bankDetail?.bank?.name || `Bank #${selectedBankId}`} to ${data.email}.`);
+      await Promise.all([loadBankInventory(selectedBankId), loadOverview()]);
+    } catch (err) {
+      setErrorMessage(err.message);
+    } finally {
+      setSavingEmail(false);
+    }
+  };
+
+  const handleTriggerReminders = async (targetBankId = null, { useOverrideEmail = false, forceTest = false } = {}) => {
+    const trimmedOverride = useOverrideEmail ? customEmail.trim() : '';
+    if (useOverrideEmail && !trimmedOverride) {
+      setErrorMessage('Please enter the recipient email address first.');
+      return;
+    }
     setTriggeringReminders(true);
     setStatusMessage('');
     setErrorMessage('');
@@ -226,13 +264,19 @@ export default function App() {
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({
           ...(targetBankId ? { bankId: Number(targetBankId) } : {}),
+          ...(trimmedOverride ? { overrideEmail: trimmedOverride } : {}),
+          ...(forceTest ? { forceTest: true } : {}),
           includeLowStock: true,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to send stock alert reminders');
+      const targetNote = trimmedOverride ? ` to ${trimmedOverride}` : '';
+      const deliveryNote = data.smtpConfigured
+        ? `${data.sentCount ?? 0} delivered via SMTP, ${data.failedCount ?? 0} failed`
+        : `${data.simulatedCount ?? data.remindersProcessed} logged as simulated (add SMTP_HOST, SMTP_USER, SMTP_PASS on Render for real inbox delivery)`;
       setStatusMessage(
-        `Sent ${data.remindersProcessed} stock alert reminder(s) (${data.staleCount} stale banks, ${data.lowStockCount} low-stock entries).`
+        `Processed ${data.remindersProcessed} stock alert reminder(s)${targetNote} (${data.staleCount} stale banks, ${data.lowStockCount} low-stock entries) — ${deliveryNote}.`
       );
       await loadOverview();
     } catch (err) {
@@ -436,10 +480,32 @@ export default function App() {
           </div>
 
           {bankDetail?.bank && (
-            <p style={{ color: '#475569', fontSize: 13, marginTop: 0 }}>
-              <strong>{bankDetail.bank.name}</strong> • {bankDetail.bank.address}, {bankDetail.bank.city},{' '}
-              {bankDetail.bank.state} • {bankDetail.bank.phone} • {bankDetail.bank.email}
-            </p>
+            <div style={{ marginBottom: 14 }}>
+              <p style={{ color: '#475569', fontSize: 13, marginTop: 0, marginBottom: 8 }}>
+                <strong>{bankDetail.bank.name}</strong> • {bankDetail.bank.address}, {bankDetail.bank.city},{' '}
+                {bankDetail.bank.state} • {bankDetail.bank.phone}
+              </p>
+              <div className="controls-row" style={{ gap: 8, marginBottom: 0 }}>
+                <label htmlFor="bank-email-input" style={{ fontSize: 13, color: '#475569', fontWeight: 600 }}>
+                  Bank Reminder Email:
+                </label>
+                <input
+                  id="bank-email-input"
+                  type="email"
+                  value={bankEmailInput}
+                  onChange={(e) => setBankEmailInput(e.target.value)}
+                  placeholder="Enter real email for this blood bank"
+                  style={{ minWidth: 260 }}
+                />
+                <button
+                  className="btn secondary"
+                  disabled={savingEmail || !bankEmailInput.trim()}
+                  onClick={handleSaveBankEmail}
+                >
+                  {savingEmail ? 'Saving...' : 'Save Bank Email'}
+                </button>
+              </div>
+            </div>
           )}
 
           <div className="stock-grid">
@@ -499,6 +565,80 @@ export default function App() {
             >
               {triggeringReminders ? 'Sending...' : 'Send Stock Alert Reminders Now'}
             </button>
+          </div>
+
+          <div
+            style={{
+              marginTop: 14,
+              padding: '10px 14px',
+              borderRadius: 8,
+              fontSize: 13,
+              backgroundColor: reminders.smtpConfigured ? '#ecfdf5' : '#fffbeb',
+              border: `1px solid ${reminders.smtpConfigured ? '#a7f3d0' : '#fde68a'}`,
+              color: reminders.smtpConfigured ? '#065f46' : '#92400e',
+            }}
+          >
+            {reminders.smtpConfigured ? (
+              <span>
+                <strong>SMTP Configured:</strong> Real reminder emails will be delivered directly to recipient inboxes.
+              </span>
+            ) : (
+              <span>
+                <strong>SMTP Not Configured (Simulated Mode):</strong> Demo seed addresses use{' '}
+                <code>@example.com</code> and server SMTP credentials are not set yet, so reminders are logged as{' '}
+                <code>simulated</code>. To deliver real emails, add <code>SMTP_HOST</code> (e.g.{' '}
+                <code>smtp.gmail.com</code>), <code>SMTP_PORT</code> (<code>587</code>), <code>SMTP_USER</code>, and{' '}
+                <code>SMTP_PASS</code> (Gmail App Password) in your Render service&apos;s Environment Variables.
+              </span>
+            )}
+          </div>
+
+          <div
+            style={{
+              marginTop: 14,
+              padding: 14,
+              borderRadius: 8,
+              backgroundColor: '#f8fafc',
+              border: '1px solid #e2e8f0',
+            }}
+          >
+            <h3 style={{ margin: '0 0 6px', fontSize: 15 }}>Send Reminder to One Selected Email</h3>
+            <p style={{ margin: '0 0 10px', fontSize: 13, color: '#64748b' }}>
+              Select a blood bank and enter any single recipient email address to send one reminder only to that email
+              (without emailing all other blood banks).
+            </p>
+            <div className="controls-row" style={{ gap: 10, flexWrap: 'wrap', marginBottom: 0 }}>
+              <select
+                value={customBankId}
+                disabled={!isSuperAdmin}
+                onChange={(e) => setCustomBankId(Number(e.target.value))}
+              >
+                {banks.map((b) => (
+                  <option key={b.bank_id} value={b.bank_id}>
+                    {b.name} — {b.city} ({b.email})
+                  </option>
+                ))}
+              </select>
+              <input
+                type="email"
+                placeholder="Enter recipient email (e.g. target@gmail.com)"
+                value={customEmail}
+                onChange={(e) => setCustomEmail(e.target.value)}
+                style={{ minWidth: 270, flex: 1 }}
+              />
+              <button
+                className="btn"
+                disabled={triggeringReminders || !customEmail.trim()}
+                onClick={() =>
+                  handleTriggerReminders(isSuperAdmin ? Number(customBankId) : adminUser.bank_id, {
+                    useOverrideEmail: true,
+                    forceTest: true,
+                  })
+                }
+              >
+                {triggeringReminders ? 'Sending...' : 'Send Only to This Email'}
+              </button>
+            </div>
           </div>
 
           <h3 style={{ fontSize: 15, marginTop: 18 }}>

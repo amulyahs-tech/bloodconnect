@@ -219,6 +219,7 @@ function createAdminRouter(dbProvider = getDbClient) {
         res.json({
           staleThresholdHours,
           lowUnitsThreshold,
+          smtpConfigured: Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS),
           staleBanksCount: scopedStale.length,
           lowStockAlertsCount: lowStockAlerts.length,
           staleBanks: scopedStale,
@@ -241,12 +242,56 @@ function createAdminRouter(dbProvider = getDbClient) {
     }
   );
 
+  // Update a blood bank's contact email permanently (protected)
+  router.put(
+    '/admin/blood-banks/:bankId/email',
+    requireAdminAuth,
+    [
+      param('bankId').isInt({ min: 1 }).toInt(),
+      body('email').isEmail().normalizeEmail(),
+    ],
+    handleValidation,
+    async (req, res, next) => {
+      try {
+        const db = dbProvider();
+        const bankId = req.params.bankId;
+        const email = req.body.email;
+
+        if (req.adminUser.role !== 'super_admin' && Number(bankId) !== Number(req.adminUser.bank_id)) {
+          return res.status(403).json({ error: 'Access denied: staff can only update their own blood bank email.' });
+        }
+
+        const existing = await db.execute({
+          sql: 'SELECT bank_id FROM blood_banks WHERE bank_id = ?',
+          args: [bankId],
+        });
+        if (existing.rows.length === 0) {
+          return res.status(404).json({ error: 'Blood bank not found' });
+        }
+
+        await db.execute({
+          sql: 'UPDATE blood_banks SET email = ? WHERE bank_id = ?',
+          args: [email, bankId],
+        });
+
+        return res.json({ message: 'Blood bank email updated', bank_id: bankId, email });
+      } catch (err) {
+        if (String(err.message).includes('UNIQUE')) {
+          return res.status(409).json({ error: 'That email address is already assigned to another blood bank.' });
+        }
+        return next(err);
+      }
+    }
+  );
+
   // Admin Dashboard action to send stock alert reminders (stale + low stock)
   router.post(
     '/admin/send-reminders',
     requireAdminAuth,
     [
       body('bankId').optional({ values: 'falsy' }).isInt({ min: 1 }).toInt(),
+      body('overrideEmail').optional({ values: 'falsy' }).isEmail().normalizeEmail(),
+      body('forceTest').optional().isBoolean().toBoolean(),
       body('staleHoursThreshold').optional().isInt({ min: 1, max: 720 }).toInt(),
       body('lowUnitsThreshold').optional().isInt({ min: 0, max: 100 }).toInt(),
       body('includeLowStock').optional().isBoolean().toBoolean(),
@@ -264,6 +309,8 @@ function createAdminRouter(dbProvider = getDbClient) {
 
         const summary = await processReminders(db, {
           bankId: targetBankId,
+          overrideEmail: req.body?.overrideEmail || null,
+          forceTest: Boolean(req.body?.forceTest),
           staleHoursThreshold: req.body?.staleHoursThreshold,
           lowUnitsThreshold: req.body?.lowUnitsThreshold,
           includeLowStock: req.body?.includeLowStock,

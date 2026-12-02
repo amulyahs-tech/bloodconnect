@@ -124,6 +124,21 @@ describe('BloodConnect API (Zero-Login Mobile + JWT Admin Dashboard)', () => {
     expect(publicAlerts.status).toBe(200);
     expect(publicAlerts.body.alerts.length).toBeGreaterThan(0);
     expect(publicAlerts.body.lowStockAlerts.length).toBeGreaterThan(0);
+
+    const updateEmailRes = await request(app)
+      .put('/api/admin/blood-banks/1/email')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ email: 'custom-bank1@gmail.com' });
+    expect(updateEmailRes.status).toBe(200);
+    expect(updateEmailRes.body.email).toBe('custom-bank1@gmail.com');
+
+    const customReminderRes = await request(app)
+      .post('/api/admin/send-reminders')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ bankId: 1, overrideEmail: 'personal-test@gmail.com', forceTest: true });
+    expect(customReminderRes.status).toBe(200);
+    expect(customReminderRes.body.remindersProcessed).toBe(1);
+    expect(customReminderRes.body.results[0].email).toBe('personal-test@gmail.com');
   });
 
   test('Freshness validation classifies green (<=2d), yellow (2-4d), and red (>4d)', () => {
