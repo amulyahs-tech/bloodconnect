@@ -17,14 +17,51 @@ function parseSenderAddress(rawFrom, fallbackEmail) {
 }
 
 function isEmailConfigured() {
+  const user = process.env.SMTP_USER || '';
+  const smtpReady = Boolean(
+    (process.env.SMTP_HOST || user.toLowerCase().endsWith('@gmail.com')) && user && process.env.SMTP_PASS
+  );
   return Boolean(
-    process.env.BREVO_API_KEY ||
+    process.env.GMAIL_WEBHOOK_URL ||
+      process.env.BREVO_API_KEY ||
       process.env.RESEND_API_KEY ||
-      (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS)
+      smtpReady
   );
 }
 
 function createMailTransporter() {
+  if (process.env.GMAIL_WEBHOOK_URL) {
+    const webhookUrl = process.env.GMAIL_WEBHOOK_URL.trim();
+    const secret = process.env.GMAIL_WEBHOOK_SECRET ? process.env.GMAIL_WEBHOOK_SECRET.trim() : '';
+    return {
+      async sendMail({ to, subject, text }) {
+        const res = await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            to,
+            subject,
+            text,
+            ...(secret ? { secret } : {}),
+          }),
+        });
+        const bodyText = await res.text().catch(() => '');
+        if (!res.ok) {
+          throw new Error(`Gmail webhook error (${res.status}): ${bodyText || res.statusText}`);
+        }
+        let parsed = null;
+        try {
+          parsed = bodyText ? JSON.parse(bodyText) : null;
+        } catch {
+          throw new Error('Gmail webhook did not return JSON — make sure Apps Script access is set to "Anyone".');
+        }
+        if (parsed && parsed.ok === false) {
+          throw new Error(`Gmail webhook error: ${parsed.error || 'Unknown Apps Script failure'}`);
+        }
+      },
+    };
+  }
+
   if (process.env.BREVO_API_KEY) {
     const apiKey = process.env.BREVO_API_KEY.trim();
     const sender = parseSenderAddress(
@@ -85,9 +122,9 @@ function createMailTransporter() {
     };
   }
 
-  const host = process.env.SMTP_HOST;
   const user = process.env.SMTP_USER;
   const pass = process.env.SMTP_PASS;
+  const host = process.env.SMTP_HOST || (user && user.toLowerCase().endsWith('@gmail.com') ? 'smtp.gmail.com' : '');
 
   if (!host || !user || !pass) {
     return null;
