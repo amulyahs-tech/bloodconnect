@@ -6,6 +6,7 @@ import { BLOOD_GROUPS } from '../constants/theme';
 const API_URL_STORAGE_KEY = 'bloodconnect_api_base_url';
 const LOCAL_INVENTORY_KEY = 'bloodconnect_local_inventory_v1';
 const LOCAL_SWAPS_KEY = 'bloodconnect_local_swaps_v1';
+const PRODUCTION_API_URL = 'https://bloodconnect-h6f9.onrender.com/api';
 
 export function getDefaultApiUrl() {
   if (process.env.EXPO_PUBLIC_API_URL) {
@@ -17,10 +18,7 @@ export function getDefaultApiUrl() {
     }
     return `${window.location.origin}/api`;
   }
-  if (Platform.OS === 'android') {
-    return 'http://10.0.2.2:4000/api';
-  }
-  return 'http://localhost:4000/api';
+  return PRODUCTION_API_URL;
 }
 
 let cachedBaseUrl = null;
@@ -34,7 +32,16 @@ export async function getApiBaseUrl() {
   if (cachedBaseUrl) return cachedBaseUrl;
   try {
     const saved = await AsyncStorage.getItem(API_URL_STORAGE_KEY);
-    cachedBaseUrl = saved || getDefaultApiUrl();
+    if (
+      saved &&
+      Platform.OS !== 'web' &&
+      (saved.includes('10.0.2.2') || saved.includes('localhost') || saved.includes('127.0.0.1'))
+    ) {
+      cachedBaseUrl = getDefaultApiUrl();
+      await AsyncStorage.setItem(API_URL_STORAGE_KEY, cachedBaseUrl);
+    } else {
+      cachedBaseUrl = saved || getDefaultApiUrl();
+    }
   } catch {
     cachedBaseUrl = getDefaultApiUrl();
   }
@@ -48,7 +55,7 @@ export async function setApiBaseUrl(url) {
   return cachedBaseUrl;
 }
 
-async function fetchJson(path, options = {}, timeoutMs = 15000) {
+async function fetchJson(path, options = {}, timeoutMs = 25000) {
   const baseUrl = await getApiBaseUrl();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -98,7 +105,7 @@ async function saveLocalInventory(inventory) {
 
 export async function checkBackendHealth() {
   try {
-    const data = await fetchJson('/health', {}, 15000);
+    const data = await fetchJson('/health', {}, 25000);
     return { reachable: true, ...data };
   } catch (err) {
     lastSourceMode = 'offline';
@@ -440,7 +447,7 @@ export async function executeBloodSwap({
         receiveUnits: Number(receiveUnits) || 0,
         notes,
       }),
-    }, 5000);
+    }, 25000);
   } catch (err) {
     if (err.message && !err.message.includes('Network') && !err.message.includes('AbortError') && !err.message.includes('fetch')) {
       throw err;
