@@ -48,15 +48,17 @@ export async function setApiBaseUrl(url) {
   return cachedBaseUrl;
 }
 
-async function fetchJson(path, options = {}, timeoutMs = 1800) {
+async function fetchJson(path, options = {}, timeoutMs = 15000) {
   const baseUrl = await getApiBaseUrl();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const res = await fetch(`${baseUrl}${path}`, {
+      cache: 'no-store',
       headers: {
         'Content-Type': 'application/json',
+        'Cache-Control': 'no-cache',
         ...(options.headers || {}),
       },
       ...options,
@@ -96,7 +98,7 @@ async function saveLocalInventory(inventory) {
 
 export async function checkBackendHealth() {
   try {
-    const data = await fetchJson('/health', {}, 2500);
+    const data = await fetchJson('/health', {}, 15000);
     return { reachable: true, ...data };
   } catch (err) {
     lastSourceMode = 'offline';

@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -13,7 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLORS, SHADOWS } from '../constants/theme';
-import { fetchBloodBanks, getBloodBanksInstant } from '../services/api';
+import { fetchBloodBanks, getBloodBanksInstant, getLastSourceMode } from '../services/api';
 import { dialPhone, getFreshnessInfo } from '../utils/formatters';
 
 export default function BanksScreen({ navigation }) {
@@ -22,13 +22,17 @@ export default function BanksScreen({ navigation }) {
   const [banks, setBanks] = useState(() => getBloodBanksInstant());
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const hasLiveDataRef = useRef(false);
 
   const loadBanks = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
 
     try {
-      setBanks(getBloodBanksInstant({ q: query }));
+      if (!hasLiveDataRef.current) {
+        setBanks(getBloodBanksInstant({ q: query }));
+      }
       const data = await fetchBloodBanks({ q: query });
+      hasLiveDataRef.current = getLastSourceMode() === 'live';
       setBanks(data.bloodBanks || []);
     } finally {
       setLoading(false);
