@@ -23,6 +23,7 @@ mobile/android/.gradle/
 mobile/android/local.properties
 *.apk
 *.aab
+*.zip
 *.jks
 *.keystore
 

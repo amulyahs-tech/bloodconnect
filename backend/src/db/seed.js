@@ -5,19 +5,28 @@ const { parse } = require('csv-parse/sync');
 const { getDbClient } = require('./client');
 const { initSchema } = require('./schema');
 
+const SNAPSHOT_ANCHOR_MS = Date.UTC(2026, 10, 26, 14, 0, 0);
+
 /**
- * Converts CSV timestamps like "25-11-2026 20:56" into ISO 8601 strings.
+ * Converts CSV timestamps like "25-11-2026 20:56" into ISO 8601 strings
+ * anchored relative to `nowMs` so Green (<=2d), Yellow (2–4d), and Red (>4d)
+ * freshness tiers remain balanced whenever the database is seeded.
  */
-function toIsoTimestamp(raw) {
-  if (!raw) return new Date().toISOString();
+function toIsoTimestamp(raw, nowMs = Date.now(), anchorMs = SNAPSHOT_ANCHOR_MS) {
+  if (!raw) return new Date(nowMs).toISOString();
   const trimmed = String(raw).trim();
   const match = trimmed.match(/^(\d{2})-(\d{2})-(\d{4})\s+(\d{2}):(\d{2})$/);
+  let parsedMs;
   if (match) {
     const [, dd, mm, yyyy, hh, min] = match;
-    return `${yyyy}-${mm}-${dd}T${hh}:${min}:00.000Z`;
+    parsedMs = Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd), Number(hh), Number(min), 0);
+  } else {
+    const parsed = new Date(trimmed);
+    parsedMs = parsed.getTime();
   }
-  const parsed = new Date(trimmed);
-  return Number.isNaN(parsed.getTime()) ? new Date().toISOString() : parsed.toISOString();
+  if (Number.isNaN(parsedMs)) return new Date(nowMs).toISOString();
+  const ageMs = Math.max(0, anchorMs - parsedMs);
+  return new Date(nowMs - ageMs).toISOString();
 }
 
 function resolveCsvPaths(dataDir) {
@@ -83,8 +92,27 @@ async function seedDatabase(db = getDbClient(), options = {}) {
 
   const countRes = await db.execute('SELECT COUNT(*) AS total FROM blood_banks');
   const existingCount = Number(countRes.rows[0]?.total || 0);
+  const nowMs = Date.now();
   if (existingCount > 0 && !options.force) {
     await seedAdminCredentials(db);
+    const latestRes = await db.execute('SELECT MAX(last_update_timestamp) AS latest FROM inventory');
+    const latestIso = latestRes.rows[0]?.latest;
+    const latestMs = latestIso ? new Date(latestIso).getTime() : 0;
+    if (!latestMs || nowMs - latestMs > 5 * 24 * 3600 * 1000) {
+      try {
+        const { stockPath } = resolveCsvPaths(options.dataDir);
+        const stockRows = parse(fs.readFileSync(stockPath, 'utf8'), { columns: true, skip_empty_lines: true, trim: true });
+        const refreshStatements = stockRows.map((row) => ({
+          sql: 'UPDATE inventory SET last_update_timestamp = ? WHERE inventory_id = ?',
+          args: [toIsoTimestamp(row.last_updated, nowMs), Number(row.record_id)],
+        }));
+        if (refreshStatements.length > 0) {
+          await db.batch(refreshStatements, 'write');
+        }
+      } catch {
+        // ignore if CSV not present
+      }
+    }
     return { seeded: false, banksCount: existingCount };
   }
 
@@ -125,7 +153,7 @@ async function seedDatabase(db = getDbClient(), options = {}) {
       Number(row.bank_id),
       row.blood_type,
       Number(row.units_available) || 0,
-      toIsoTimestamp(row.last_updated),
+      toIsoTimestamp(row.last_updated, nowMs),
     ],
   }));
 

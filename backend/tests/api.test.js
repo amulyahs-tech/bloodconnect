@@ -53,6 +53,13 @@ describe('BloodConnect API (Zero-Login Mobile + JWT Admin Dashboard)', () => {
       expect(item.blood_group).toBe('B+');
       expect(item.available_units).toBeGreaterThan(0);
     }
+
+    for (const tier of ['green', 'yellow', 'red']) {
+      const fRes = await request(app).get(`/api/search?freshness=${tier}&onlyAvailable=true`);
+      expect(fRes.status).toBe(200);
+      expect(fRes.body.count).toBeGreaterThan(0);
+      expect(fRes.body.results.every((r) => r.freshness.level === tier)).toBe(true);
+    }
   });
 
   test('GET /api/blood-banks lists blood banks by city without login', async () => {

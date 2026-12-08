@@ -8,6 +8,21 @@ const LOCAL_INVENTORY_KEY = 'bloodconnect_local_inventory_v1';
 const LOCAL_SWAPS_KEY = 'bloodconnect_local_swaps_v1';
 const PRODUCTION_API_URL = 'https://bloodconnect-h6f9.onrender.com/api';
 
+const SEED_SNAPSHOT_MAX_MS = seedData.inventory.reduce((max, item) => {
+  const ms = new Date(item.last_update_timestamp).getTime();
+  return Number.isNaN(ms) ? max : Math.max(max, ms);
+}, 0);
+const INITIAL_SEED_NOW_MS = Date.now();
+const NORMALIZED_SEED_INVENTORY = seedData.inventory.map((item) => {
+  const ms = new Date(item.last_update_timestamp).getTime();
+  if (Number.isNaN(ms) || SEED_SNAPSHOT_MAX_MS <= 0) return item;
+  const ageMs = Math.max(0, SEED_SNAPSHOT_MAX_MS - ms) + 3600000;
+  return {
+    ...item,
+    last_update_timestamp: new Date(INITIAL_SEED_NOW_MS - ageMs).toISOString(),
+  };
+});
+
 export function getDefaultApiUrl() {
   if (process.env.EXPO_PUBLIC_API_URL) {
     return process.env.EXPO_PUBLIC_API_URL.replace(/\/+$/, '');
@@ -88,11 +103,19 @@ async function fetchJson(path, options = {}, timeoutMs = 25000) {
 async function getLocalInventory() {
   try {
     const raw = await AsyncStorage.getItem(LOCAL_INVENTORY_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const maxMs = Array.isArray(parsed)
+        ? parsed.reduce((m, r) => Math.max(m, new Date(r.last_update_timestamp || 0).getTime() || 0), 0)
+        : 0;
+      if (maxMs > 0 && Date.now() - maxMs <= 5 * 24 * 3600 * 1000) {
+        return parsed;
+      }
+    }
   } catch {
     // ignore storage read error
   }
-  return seedData.inventory;
+  return NORMALIZED_SEED_INVENTORY;
 }
 
 async function saveLocalInventory(inventory) {
@@ -140,7 +163,7 @@ export function searchBloodInstant({ city = '', group = 'ALL', onlyAvailable = f
   const bankMap = new Map(seedData.banks.map((b) => [b.bank_id, b]));
   const cityLower = city.trim().toLowerCase();
 
-  return seedData.inventory
+  return NORMALIZED_SEED_INVENTORY
     .map((item) => {
       const bank = bankMap.get(item.bank_id);
       if (!bank) return null;
@@ -187,7 +210,7 @@ export function getBloodBanksInstant({ city = '', q = '' } = {}) {
   const qLower = q.trim().toLowerCase();
   const cityLower = city.trim().toLowerCase();
   const grouped = new Map();
-  for (const item of seedData.inventory) {
+  for (const item of NORMALIZED_SEED_INVENTORY) {
     const cur = grouped.get(item.bank_id) || { total: 0, latest: null };
     cur.total += Number(item.available_units || 0);
     if (!cur.latest || item.last_update_timestamp > cur.latest) {
@@ -542,7 +565,7 @@ export function getPublicAlertsInstant() {
   const latestMap = new Map();
   const lowStockAlerts = [];
 
-  for (const item of seedData.inventory) {
+  for (const item of NORMALIZED_SEED_INVENTORY) {
     const prev = latestMap.get(item.bank_id);
     if (!prev || item.last_update_timestamp > prev) {
       latestMap.set(item.bank_id, item.last_update_timestamp);
