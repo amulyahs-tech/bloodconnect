@@ -12,9 +12,9 @@ services:
       - key: CORS_ORIGINS
         value: "*"
       - key: TURSO_DATABASE_URL
-        value: "file:./data/bloodconnect.db"
+        sync: false
       - key: TURSO_AUTH_TOKEN
-        value: ""
+        sync: false
       - key: STALE_HOURS_THRESHOLD
         value: "48"
       - key: ENABLE_CRON
