@@ -30,10 +30,12 @@ function createPublicRouter(dbProvider = getDbClient) {
       const db = dbProvider();
       const banksRes = await db.execute('SELECT COUNT(*) AS count FROM blood_banks');
       const stockRes = await db.execute('SELECT COUNT(*) AS count, COALESCE(SUM(available_units), 0) AS units FROM inventory');
+      const dbUrl = process.env.TURSO_DATABASE_URL || 'file:./data/bloodconnect.db';
       res.json({
         status: 'ok',
         service: 'BloodConnect API',
         mode: 'zero-login',
+        database: dbUrl.startsWith('libsql://') || dbUrl.startsWith('https://') ? 'turso-cloud' : 'libsql-local',
         timestamp: new Date().toISOString(),
         stats: {
           bloodBanks: Number(banksRes.rows[0]?.count || 0),

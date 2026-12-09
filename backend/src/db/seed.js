@@ -46,6 +46,12 @@ function resolveCsvPaths(dataDir) {
   throw new Error('Could not locate blood_banks_cleaned.csv and blood_stock.csv');
 }
 
+async function executeBatchChunked(db, statements, chunkSize = 100) {
+  for (let i = 0; i < statements.length; i += chunkSize) {
+    await db.batch(statements.slice(i, i + chunkSize), 'write');
+  }
+}
+
 async function seedAdminCredentials(db = getDbClient(), options = {}) {
   if (options.force) {
     await db.execute('DELETE FROM admin_credentials');
@@ -107,7 +113,7 @@ async function seedDatabase(db = getDbClient(), options = {}) {
           args: [toIsoTimestamp(row.last_updated, nowMs), Number(row.record_id)],
         }));
         if (refreshStatements.length > 0) {
-          await db.batch(refreshStatements, 'write');
+          await executeBatchChunked(db, refreshStatements, 100);
         }
       } catch {
         // ignore if CSV not present
@@ -157,8 +163,8 @@ async function seedDatabase(db = getDbClient(), options = {}) {
     ],
   }));
 
-  await db.batch(bankStatements, 'write');
-  await db.batch(stockStatements, 'write');
+  await executeBatchChunked(db, bankStatements, 100);
+  await executeBatchChunked(db, stockStatements, 100);
   const adminResult = await seedAdminCredentials(db, options);
 
   return {
