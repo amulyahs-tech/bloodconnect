@@ -1,8 +1,11 @@
 const nodemailer = require('nodemailer');
 const cron = require('node-cron');
 const { getDbClient } = require('../db/client');
+const { getFreshnessStatus } = require('../utils/freshness');
 
 let scheduledTask = null;
+let freshnessTask = null;
+let lastFreshnessAudit = null;
 
 function createMailTransporter() {
   const host = process.env.SMTP_HOST;
@@ -203,6 +206,46 @@ async function processReminders(db = getDbClient(), options = {}) {
   };
 }
 
+async function runFreshnessAudit(db = getDbClient()) {
+  const threshold = Number(process.env.STALE_HOURS_THRESHOLD || 48);
+  const lowUnitsThreshold = Number(process.env.LOW_UNITS_THRESHOLD || 4);
+  const invRes = await db.execute('SELECT last_update_timestamp, available_units FROM inventory');
+  const nowMs = Date.now();
+  let greenCount = 0;
+  let yellowCount = 0;
+  let redCount = 0;
+  let lowStockCount = 0;
+
+  for (const row of invRes.rows) {
+    const status = getFreshnessStatus(row.last_update_timestamp, nowMs);
+    if (status.level === 'green') greenCount += 1;
+    else if (status.level === 'yellow') yellowCount += 1;
+    else redCount += 1;
+
+    if (Number(row.available_units || 0) <= lowUnitsThreshold) {
+      lowStockCount += 1;
+    }
+  }
+
+  const staleBanks = await findStaleBanks(db, threshold);
+  lastFreshnessAudit = {
+    checkedAt: new Date(nowMs).toISOString(),
+    intervalMinutes: 30,
+    cronExpression: process.env.FRESHNESS_CRON || '*/30 * * * *',
+    totalRecords: invRes.rows.length,
+    greenCount,
+    yellowCount,
+    redCount,
+    staleBanksCount: staleBanks.length,
+    lowStockCount,
+  };
+  return lastFreshnessAudit;
+}
+
+function getLastFreshnessAudit() {
+  return lastFreshnessAudit;
+}
+
 function startReminderScheduler(db = getDbClient()) {
   if (process.env.ENABLE_CRON === 'false' || process.env.NODE_ENV === 'test') {
     return null;
@@ -216,6 +259,25 @@ function startReminderScheduler(db = getDbClient()) {
 
   if (scheduledTask) {
     scheduledTask.stop();
+  }
+  if (freshnessTask) {
+    freshnessTask.stop();
+  }
+
+  runFreshnessAudit(db).catch(() => {});
+
+  const freshnessExpr = process.env.FRESHNESS_CRON || '*/30 * * * *';
+  if (cron.validate(freshnessExpr)) {
+    freshnessTask = cron.schedule(freshnessExpr, async () => {
+      try {
+        const audit = await runFreshnessAudit(db);
+        console.log(
+          `[Freshness Cron] Verified at ${audit.checkedAt}: green=${audit.greenCount}, yellow=${audit.yellowCount}, red=${audit.redCount}`
+        );
+      } catch (err) {
+        console.error('[Freshness Cron] Failed:', err.message);
+      }
+    });
   }
 
   scheduledTask = cron.schedule(expression, async () => {
@@ -235,12 +297,18 @@ function stopReminderScheduler() {
     scheduledTask.stop();
     scheduledTask = null;
   }
+  if (freshnessTask) {
+    freshnessTask.stop();
+    freshnessTask = null;
+  }
 }
 
 module.exports = {
   findStaleBanks,
   findLowStockAlerts,
   processReminders,
+  runFreshnessAudit,
+  getLastFreshnessAudit,
   startReminderScheduler,
   stopReminderScheduler,
 };

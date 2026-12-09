@@ -42,6 +42,12 @@ describe('BloodConnect API (Zero-Login Mobile + JWT Admin Dashboard)', () => {
     expect(res.body.status).toBe('ok');
     expect(res.body.stats.bloodBanks).toBe(75);
     expect(res.body.stats.inventoryRecords).toBe(600);
+
+    const freshSummary = await request(app).get('/api/freshness/summary');
+    expect(freshSummary.status).toBe(200);
+    expect(freshSummary.body.intervalMinutes).toBe(30);
+    expect(freshSummary.body.cronExpression).toBe('*/30 * * * *');
+    expect(freshSummary.body.greenCount + freshSummary.body.yellowCount + freshSummary.body.redCount).toBe(600);
   });
 
   test('GET /api/search filters by city and blood group without login', async () => {

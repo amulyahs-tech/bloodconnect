@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -45,6 +45,13 @@ export default function BanksScreen({ navigation }) {
       loadBanks(false);
     }, [loadBanks])
   );
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      loadBanks(false);
+    }, 30 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [loadBanks]);
 
   const renderBank = ({ item }) => {
     const freshness = getFreshnessInfo(item.latest_update);

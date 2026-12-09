@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   RefreshControl,
   ScrollView,
@@ -30,6 +30,13 @@ export default function AlertsScreen() {
       loadAlerts(false);
     }, [loadAlerts])
   );
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      loadAlerts(false);
+    }, 30 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [loadAlerts]);
 
   const alertsList = alertData.alerts || [];
   const lowAlerts = alertData.lowStockAlerts || [];

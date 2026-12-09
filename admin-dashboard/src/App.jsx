@@ -164,6 +164,15 @@ export default function App() {
   }, [adminUser, selectedBankId, loadBankInventory]);
 
   useEffect(() => {
+    if (!adminUser) return undefined;
+    const timer = setInterval(() => {
+      loadOverview();
+      loadBankInventory(selectedBankId);
+    }, 30 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [adminUser, selectedBankId, loadOverview, loadBankInventory]);
+
+  useEffect(() => {
     if (adminUser && tab === 'search') {
       runSearch();
     }

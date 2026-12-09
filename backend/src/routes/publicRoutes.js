@@ -4,7 +4,7 @@ const { query, param, validationResult } = require('express-validator');
 const { getDbClient } = require('../db/client');
 const { BLOOD_GROUPS } = require('../db/schema');
 const { getFreshnessStatus } = require('../utils/freshness');
-const { findLowStockAlerts, findStaleBanks } = require('../services/reminderService');
+const { findLowStockAlerts, findStaleBanks, runFreshnessAudit } = require('../services/reminderService');
 
 function handleValidation(req, res, next) {
   const errors = validationResult(req);
@@ -43,6 +43,15 @@ function createPublicRouter(dbProvider = getDbClient) {
           totalUnitsRecorded: Number(stockRes.rows[0]?.units || 0),
         },
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/freshness/summary', async (req, res, next) => {
+    try {
+      const summary = await runFreshnessAudit(dbProvider());
+      res.json(summary);
     } catch (err) {
       next(err);
     }

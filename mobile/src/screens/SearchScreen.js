@@ -100,6 +100,13 @@ export default function SearchScreen({ navigation }) {
     }, [loadResults])
   );
 
+  useEffect(() => {
+    const timer = setInterval(() => {
+      loadResults(false);
+    }, 30 * 60 * 1000);
+    return () => clearInterval(timer);
+  }, [loadResults]);
+
   const renderItem = ({ item }) => {
     const freshness = getFreshnessInfo(item.last_update_timestamp);
     const outOfStock = Number(item.available_units) <= 0;
