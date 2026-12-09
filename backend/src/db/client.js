@@ -5,7 +5,15 @@ const { createClient } = require('@libsql/client');
 let clientInstance = null;
 
 function resolveDbUrl(rawUrl) {
-  const url = rawUrl || process.env.TURSO_DATABASE_URL || 'file:./data/bloodconnect.db';
+  const cleaned = String(rawUrl || process.env.TURSO_DATABASE_URL || '')
+    .trim()
+    .replace(/^["']|["']$/g, '');
+  const url = cleaned || 'file:./data/bloodconnect.db';
+  if (url.startsWith('http://app.turso.tech') || url.startsWith('https://app.turso.tech')) {
+    throw new Error(
+      'Invalid TURSO_DATABASE_URL: you pasted the Turso web dashboard URL (app.turso.tech). Copy the database URL starting with "libsql://...turso.io" instead.'
+    );
+  }
   if (url.startsWith('file:') && url !== 'file::memory:' && !url.startsWith('file::memory:')) {
     const filePart = url.slice('file:'.length);
     const resolved = path.isAbsolute(filePart)
@@ -17,18 +25,25 @@ function resolveDbUrl(rawUrl) {
   return url;
 }
 
+function getAuthToken() {
+  const token = String(process.env.TURSO_AUTH_TOKEN || '')
+    .trim()
+    .replace(/^["']|["']$/g, '');
+  return token || undefined;
+}
+
 function getDbClient(overrideUrl) {
   if (overrideUrl) {
     return createClient({
       url: resolveDbUrl(overrideUrl),
-      authToken: process.env.TURSO_AUTH_TOKEN || undefined,
+      authToken: getAuthToken(),
     });
   }
 
   if (!clientInstance) {
     clientInstance = createClient({
       url: resolveDbUrl(),
-      authToken: process.env.TURSO_AUTH_TOKEN || undefined,
+      authToken: getAuthToken(),
     });
   }
   return clientInstance;

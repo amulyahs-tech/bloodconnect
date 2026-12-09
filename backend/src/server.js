@@ -1,15 +1,27 @@
 require('dotenv').config();
 const { createApp } = require('./app');
-const { getDbClient } = require('./db/client');
+const { getDbClient, setDbClient } = require('./db/client');
 const { seedDatabase } = require('./db/seed');
 const { startReminderScheduler } = require('./services/reminderService');
 
 const PORT = Number(process.env.PORT || 4000);
 
 async function bootstrap() {
-  const db = getDbClient();
-  const seedResult = await seedDatabase(db);
-  console.log('Database ready:', seedResult);
+  let db;
+  let activeMode = 'turso-or-env';
+  try {
+    db = getDbClient();
+    const seedResult = await seedDatabase(db);
+    console.log('Database ready:', seedResult);
+  } catch (err) {
+    console.error('Configured database failed, falling back to local SQLite:', err.message);
+    process.env.TURSO_DATABASE_URL = 'file:./data/bloodconnect.db';
+    db = getDbClient('file:./data/bloodconnect.db');
+    setDbClient(db);
+    activeMode = 'libsql-local-fallback';
+    const seedResult = await seedDatabase(db);
+    console.log('Fallback database ready:', activeMode, seedResult);
+  }
 
   startReminderScheduler(db);
 
