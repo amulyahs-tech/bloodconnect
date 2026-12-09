@@ -103,7 +103,7 @@ export default function SearchScreen({ navigation }) {
   useEffect(() => {
     const timer = setInterval(() => {
       loadResults(false);
-    }, 30 * 60 * 1000);
+    }, 30 * 1000);
     return () => clearInterval(timer);
   }, [loadResults]);
 

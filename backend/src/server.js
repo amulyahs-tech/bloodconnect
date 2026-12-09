@@ -3,6 +3,7 @@ const { createApp } = require('./app');
 const { getDbClient, setDbClient } = require('./db/client');
 const { seedDatabase } = require('./db/seed');
 const { startReminderScheduler } = require('./services/reminderService');
+const { startBankSyncScheduler } = require('./services/bankSyncService');
 
 const PORT = Number(process.env.PORT || 4000);
 
@@ -24,6 +25,7 @@ async function bootstrap() {
   }
 
   startReminderScheduler(db);
+  startBankSyncScheduler(db);
 
   const app = createApp(() => db);
   app.listen(PORT, () => {

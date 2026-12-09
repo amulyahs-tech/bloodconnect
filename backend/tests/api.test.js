@@ -204,4 +204,58 @@ describe('BloodConnect API (Zero-Login Mobile + JWT Admin Dashboard)', () => {
     expect(listRes.status).toBe(200);
     expect(listRes.body.swaps.length).toBeGreaterThan(0);
   });
+
+  test('POST /api/bank/auto-sync and 30-min bank feeds update stock from blood bank only', async () => {
+    const beforeRes = await request(app)
+      .get('/api/admin/inventory?bankId=1')
+      .set('Authorization', `Bearer ${bank1Token}`);
+    const beforeBPos = beforeRes.body.inventory.find((i) => i.blood_group === 'B+').available_units;
+
+    const deniedCrossBank = await request(app)
+      .post('/api/bank/auto-sync')
+      .set('Authorization', `Bearer ${bank1Token}`)
+      .send({
+        bankId: 2,
+        updates: [{ blood_group: 'B+', delta: -2 }],
+      });
+    expect(deniedCrossBank.status).toBe(403);
+
+    const deltaSyncRes = await request(app)
+      .post('/api/bank/auto-sync')
+      .set('Authorization', `Bearer ${bank1Token}`)
+      .send({
+        source: 'barcode-scanner',
+        updates: [{ blood_group: 'B+', delta: -2 }],
+      });
+    expect(deltaSyncRes.status).toBe(200);
+    expect(deltaSyncRes.body.bank_id).toBe(1);
+    expect(deltaSyncRes.body.updatedGroups[0].available_units).toBe(Math.max(0, beforeBPos - 2));
+
+    const registerFeed = await request(app)
+      .put('/api/admin/bank-feeds/1')
+      .set('Authorization', `Bearer ${bank1Token}`)
+      .send({ feedUrl: 'https://hospital.example.org/api/blood-stock', enabled: true });
+    expect(registerFeed.status).toBe(200);
+
+    const prevFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ updates: [{ blood_group: 'B+', available_units: 37 }] }),
+    });
+    try {
+      const runFeedRes = await request(app)
+        .post('/api/admin/bank-sync/run')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(runFeedRes.status).toBe(200);
+      expect(runFeedRes.body.feedsProcessed).toBe(1);
+      expect(runFeedRes.body.results[0].status).toBe('synced');
+
+      const afterRes = await request(app)
+        .get('/api/admin/inventory?bankId=1')
+        .set('Authorization', `Bearer ${bank1Token}`);
+      expect(afterRes.body.inventory.find((i) => i.blood_group === 'B+').available_units).toBe(37);
+    } finally {
+      global.fetch = prevFetch;
+    }
+  });
 });

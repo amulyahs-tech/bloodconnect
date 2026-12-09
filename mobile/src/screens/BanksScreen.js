@@ -49,7 +49,7 @@ export default function BanksScreen({ navigation }) {
   useEffect(() => {
     const timer = setInterval(() => {
       loadBanks(false);
-    }, 30 * 60 * 1000);
+    }, 30 * 1000);
     return () => clearInterval(timer);
   }, [loadBanks]);
 

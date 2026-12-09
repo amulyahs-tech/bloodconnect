@@ -34,7 +34,7 @@ export default function AlertsScreen() {
   useEffect(() => {
     const timer = setInterval(() => {
       loadAlerts(false);
-    }, 30 * 60 * 1000);
+    }, 30 * 1000);
     return () => clearInterval(timer);
   }, [loadAlerts]);
 

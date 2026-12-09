@@ -3,6 +3,7 @@ const { body, param, query, validationResult } = require('express-validator');
 const { getDbClient } = require('../db/client');
 const { BLOOD_GROUPS } = require('../db/schema');
 const { findLowStockAlerts, findStaleBanks, processReminders } = require('../services/reminderService');
+const { applyBankStockUpdates, syncConfiguredBankFeeds } = require('../services/bankSyncService');
 const { getFreshnessStatus } = require('../utils/freshness');
 const { requireAdminAuth } = require('../middleware/auth');
 
@@ -289,6 +290,149 @@ function createAdminRouter(dbProvider = getDbClient) {
       const db = dbProvider();
       const threshold = req.body?.staleHoursThreshold;
       const summary = await processReminders(db, { staleHoursThreshold: threshold });
+      return res.json(summary);
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Automated blood-bank-only stock sync (LIS / barcode / ERP push)
+  router.post(
+    '/bank/auto-sync',
+    requireAdminAuth,
+    [
+      body('bankId').optional().isInt({ min: 1 }).toInt(),
+      body('source').optional().isString().trim().isLength({ max: 60 }),
+      body('updates').isArray({ min: 1, max: 16 }),
+      body('updates.*.blood_group').isString().custom((val) => BLOOD_GROUPS.includes(val)),
+      body('updates.*.available_units').optional().isInt({ min: 0, max: 10000 }).toInt(),
+      body('updates.*.delta').optional().isInt({ min: -10000, max: 10000 }).toInt(),
+    ],
+    handleValidation,
+    async (req, res, next) => {
+      try {
+        const db = dbProvider();
+        const isSuperAdmin = req.adminUser.role === 'super_admin';
+        const targetBankId = isSuperAdmin ? req.body.bankId || req.adminUser.bank_id : req.adminUser.bank_id;
+
+        if (!isSuperAdmin && req.body.bankId && Number(req.body.bankId) !== Number(req.adminUser.bank_id)) {
+          return res.status(403).json({
+            error: 'Access denied: automated stock sync can only update its own blood bank inventory.',
+          });
+        }
+
+        const result = await applyBankStockUpdates(
+          db,
+          targetBankId,
+          req.body.updates,
+          req.body.source || 'bank-lis-sync'
+        );
+        return res.json({
+          message: `Synced ${result.updatedGroups.length} blood group(s) from ${result.bank_name}`,
+          ...result,
+        });
+      } catch (err) {
+        return next(err);
+      }
+    }
+  );
+
+  // List registered 30-minute blood bank automated feeds
+  router.get('/admin/bank-feeds', requireAdminAuth, async (req, res, next) => {
+    try {
+      const db = dbProvider();
+      const isSuperAdmin = req.adminUser.role === 'super_admin';
+      const args = [];
+      let where = '';
+      if (!isSuperAdmin) {
+        where = 'WHERE f.bank_id = ?';
+        args.push(Number(req.adminUser.bank_id));
+      }
+      const resFeeds = await db.execute({
+        sql: `
+          SELECT f.feed_id, f.bank_id, b.name AS bank_name, b.city, f.feed_url, f.enabled,
+                 f.last_synced_at, f.last_status, f.last_message
+          FROM bank_sync_feeds f
+          INNER JOIN blood_banks b ON f.bank_id = b.bank_id
+          ${where}
+          ORDER BY f.bank_id ASC
+        `,
+        args,
+      });
+      return res.json({
+        intervalMinutes: 30,
+        cronExpression: process.env.BANK_SYNC_CRON || '*/30 * * * *',
+        feeds: resFeeds.rows.map((r) => ({
+          feed_id: Number(r.feed_id),
+          bank_id: Number(r.bank_id),
+          bank_name: r.bank_name,
+          city: r.city,
+          feed_url: r.feed_url,
+          enabled: Boolean(r.enabled),
+          last_synced_at: r.last_synced_at,
+          last_status: r.last_status,
+          last_message: r.last_message,
+        })),
+      });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  // Register or update a blood bank's 30-minute automated LIS feed URL
+  router.put(
+    '/admin/bank-feeds/:bankId',
+    requireAdminAuth,
+    [
+      param('bankId').isInt({ min: 1 }).toInt(),
+      body('feedUrl').isURL({ protocols: ['http', 'https'], require_protocol: true }),
+      body('apiKey').optional().isString().trim().isLength({ max: 256 }),
+      body('enabled').optional().isBoolean().toBoolean(),
+    ],
+    handleValidation,
+    async (req, res, next) => {
+      try {
+        const db = dbProvider();
+        const bankId = req.params.bankId;
+        if (req.adminUser.role !== 'super_admin' && Number(bankId) !== Number(req.adminUser.bank_id)) {
+          return res.status(403).json({ error: 'Access denied: staff can only configure their own blood bank feed.' });
+        }
+
+        const bankCheck = await db.execute({
+          sql: 'SELECT bank_id, name FROM blood_banks WHERE bank_id = ?',
+          args: [bankId],
+        });
+        if (bankCheck.rows.length === 0) {
+          return res.status(404).json({ error: 'Blood bank not found' });
+        }
+
+        const enabled = req.body.enabled === false ? 0 : 1;
+        await db.execute({
+          sql: `INSERT INTO bank_sync_feeds (bank_id, feed_url, api_key, enabled)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(bank_id) DO UPDATE SET
+                  feed_url = excluded.feed_url,
+                  api_key = excluded.api_key,
+                  enabled = excluded.enabled`,
+          args: [bankId, req.body.feedUrl, req.body.apiKey || '', enabled],
+        });
+
+        return res.json({
+          message: `Saved 30-minute auto-sync feed for ${bankCheck.rows[0].name}`,
+          bank_id: bankId,
+          feed_url: req.body.feedUrl,
+          enabled: Boolean(enabled),
+        });
+      } catch (err) {
+        return next(err);
+      }
+    }
+  );
+
+  // Trigger all enabled 30-minute blood bank feeds on demand
+  router.post('/admin/bank-sync/run', requireAdminAuth, async (req, res, next) => {
+    try {
+      const summary = await syncConfiguredBankFeeds(dbProvider());
       return res.json(summary);
     } catch (err) {
       return next(err);

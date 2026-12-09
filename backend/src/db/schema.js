@@ -56,6 +56,17 @@ async function initSchema(db = getDbClient()) {
       FOREIGN KEY (from_bank_id) REFERENCES blood_banks(bank_id) ON DELETE CASCADE,
       FOREIGN KEY (to_bank_id) REFERENCES blood_banks(bank_id) ON DELETE CASCADE
     )`,
+    `CREATE TABLE IF NOT EXISTS bank_sync_feeds (
+      feed_id INTEGER PRIMARY KEY AUTOINCREMENT,
+      bank_id INTEGER NOT NULL UNIQUE,
+      feed_url TEXT NOT NULL,
+      api_key TEXT NOT NULL DEFAULT '',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      last_synced_at TEXT,
+      last_status TEXT NOT NULL DEFAULT 'pending',
+      last_message TEXT NOT NULL DEFAULT '',
+      FOREIGN KEY (bank_id) REFERENCES blood_banks(bank_id) ON DELETE CASCADE
+    )`,
     `CREATE INDEX IF NOT EXISTS idx_city ON blood_banks(city)`,
     `CREATE INDEX IF NOT EXISTS idx_group ON inventory(blood_group)`,
     `CREATE INDEX IF NOT EXISTS idx_bank_group ON inventory(bank_id, blood_group)`,

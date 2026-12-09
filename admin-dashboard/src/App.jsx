@@ -168,7 +168,7 @@ export default function App() {
     const timer = setInterval(() => {
       loadOverview();
       loadBankInventory(selectedBankId);
-    }, 30 * 60 * 1000);
+    }, 30 * 1000);
     return () => clearInterval(timer);
   }, [adminUser, selectedBankId, loadOverview, loadBankInventory]);
 
